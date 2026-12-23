@@ -1,3 +1,4 @@
+import {BackArrow} from "./BackArrow"
 import type {ReactNode} from "react"
 import {GramTokenMark} from "./GramTokenMark"
 import {useLanguage} from "../lib/useLanguage"
@@ -6,7 +7,7 @@ import {useLanguage} from "../lib/useLanguage"
 // Only values, asset fields and callbacks vary. No catalog or wallet imports.
 type CollectibleSlots={
   variant:"collectible";mobile:boolean;goBack:()=>void;backText:string;title:string;status:ReactNode
-  subscribe:ReactNode;price:ReactNode;fields:ReactNode;actions:ReactNode
+  giftMedia?:ReactNode;subscribe:ReactNode;price:ReactNode;fields:ReactNode;actions:ReactNode
   countdown:ReactNode;auxiliary:ReactNode;history:ReactNode
 }
 type Props={
@@ -18,16 +19,17 @@ type Props={
 export function OffchainMarketFrame(props:Props|CollectibleSlots){
   const {t}=useLanguage()
   if("variant" in props){
+    const price=<section className="ud-price" aria-label={t("Price","价格")}>{props.price}</section>
+    const fields=<dl className="ud-fields" aria-label={t("Asset information","资产资料")}>{props.fields}</dl>
     return <section className="mx-auto w-full max-w-3xl text-zinc-100 user-detail">
       <button type="button" data-list onClick={props.goBack} className="ud-back">
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 2 4 8l6 6"/></svg>{props.backText}
+        <BackArrow/>{props.backText}
       </button>
       <header className="ud-heading">
         <h1 dir="ltr">{props.title}</h1>{props.status}{!props.mobile&&props.subscribe}
       </header>
       <div className="ud-grid grid min-w-0 grid-cols-1 items-stretch gap-3 md:grid-cols-2">
-        <section className="ud-price" aria-label={t("Price","价格")}>{props.price}</section>
-        <dl className="ud-fields" aria-label={t("Asset information","资产资料")}>{props.fields}</dl>
+        {props.giftMedia?<>{props.giftMedia}{fields}{price}</>:<>{price}{fields}</>}
         {props.countdown}{props.actions}
       </div>
       {props.auxiliary}
@@ -42,7 +44,7 @@ export function OffchainMarketFrame(props:Props|CollectibleSlots){
   return <section className="mx-auto w-full max-w-3xl space-y-4 text-zinc-100">
     <header className="flex flex-wrap items-center gap-3">
       <button type="button" data-list onClick={goBack} aria-label={t("Back to marketplace", "返回商品市场")} title={t("Back to marketplace", "返回商品市场")} className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6 rtl:rotate-180" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg>
+        <BackArrow className="h-6 w-6"/>
       </button>
       {title && <span aria-hidden="true" className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-sky-400/20 bg-sky-500/10 text-sky-300">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6"><path d="M4 5.5h16v11H9l-5 3v-14Z"/><path d="M8 10h8M8 13h5"/></svg>

@@ -1,3 +1,4 @@
+import {BackArrow} from "../components/BackArrow"
 import {Component,lazy,Suspense,useEffect,useLayoutEffect,useRef,useState,type ReactNode} from "react"
 import {tr,label,isLocale,type Locale,type Page} from "./copy"
 import LinkedAssets from "./linked-assets"
@@ -86,7 +87,7 @@ export default function AccountPanel({selection,page,lang,endpoint,apiKey,initDa
  const title=view==="language"?"languageSettings":view==="support"?"customerSupport":view==="subscriptions"?"mySubscriptions":view==="summary"?"accountProfile":view==="earnings"?"myEarnings":view==="ads"?"adsManager":view==="wallet"?"connectWallet":view==="manage"?(page==="store"?"manageStore":"manageAssets"):"details"
  const count=(k:"registered"|"priced")=>{const value=obj?.[k];return typeof value==="number"&&Number.isSafeInteger(value)&&value>=0?String(value):"—"}
  return <>
-  <div className="mini-detail-toolbar"><button className="mini-plain" onClick={onBack}>‹ {t("back")}</button>{remote&&<button className="mini-plain" disabled={busy} onClick={()=>setRefresh(x=>x+1)}>{t("refresh")}</button>}</div>
+  <div className="mini-detail-toolbar"><button className="mini-plain" onClick={onBack}><BackArrow/> {t("back")}</button>{remote&&<button className="mini-plain" disabled={busy} onClick={()=>setRefresh(x=>x+1)}>{t("refresh")}</button>}</div>
   <div className="mini-heading"><h1>{t(title)}</h1></div>
   {busy&&<p role="status" className="mini-state">{t("loading")}</p>}
   {error&&<p role="alert" className="mini-state">{t("unavailable")}</p>}

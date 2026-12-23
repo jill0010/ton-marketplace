@@ -1,3 +1,4 @@
+import {BackArrow} from "../components/BackArrow"
 import {AssetWatchLink} from "../components/AssetWatchLink"
 import {useV4DisplayRate,productAnchor,displayProductPrice} from "../hooks/useV4DisplayRate";
 import {V4NegotiationBuyer} from "../components/V4NegotiationBuyer"
@@ -23,10 +24,12 @@ import {AdminSaleCountdown} from "../components/AdminSaleCountdown"
 import { GiftDetailMedia, giftAnimationUrl } from "../components/GiftDetailMedia"
 import { useGiftPublicDetails } from "../hooks/useGiftPublicDetails"
 import { anonymousSupabase, ensureAnonymousSession, supabase } from "../lib/supabase"
-import {
-  PRODUCT_TYPE_LABELS,
-  PRODUCT_TYPE_LABELS_ZH,
-} from "../types/product"
+import {OffchainMarketFrame} from "../components/OffchainMarketFrame"
+import {DetailCategories} from "../components/MarketCategories"
+import {NameFields,Price,SalePanel} from "../components/UsernameDetail"
+import {useMarketPhone} from "../hooks/useMarketPhone"
+import {displayNano} from "../lib/username-view"
+import {usernameCopy} from "../lib/username-copy"
 import type { Product } from "../types/product"
 
 type ManualCheckout = {
@@ -115,6 +118,8 @@ export function UsernameProductPage(){
 }
 export function ProductPage({resolvedId}:{resolvedId?:string}) {
   const { language, t } = useLanguage()
+  const phone=useMarketPhone()
+  const copy=usernameCopy(language)
   // Translation refreshes must not restart the product data request.
   const productTranslation = useRef(t)
   productTranslation.current = t
@@ -946,13 +951,12 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
         expiresAt: quote.deadline,
       })
       // Quote remains informational until the server release gate passes.
-      setV3MainnetQuoteMessage(v3MainnetCheckoutEnabled ? t(
-        `Mainnet quote ready: ${envelope.messages[0].amount} nanotons total for product #${productId.toString()}. Recheck the details before authorizing payment.`,
-        `主网报价已准备：商品 #${productId.toString()}，总额 ${envelope.messages[0].amount} nanotons。请核对后再确认付款。`
-      ) : t(
-        `Preview only: ${envelope.messages[0].amount} nanotons total (price ${quote.priceNano.toString()} + reserve ${quote.reserveNano.toString()} nanotons), product #${productId.toString()}. Payment remains disabled.`,
-        `仅预览：商品 #${productId.toString()}，总额 ${quote.totalNano.toString()} nanotons（售价 ${quote.priceNano.toString()} + 预留金 ${quote.reserveNano.toString()}）。付款保持禁用。`
-      ))
+      setV3MainnetQuoteMessage(v3MainnetCheckoutEnabled ?
+        t("Mainnet quote ready for product #{id}. Total: {total} nanotons. Recheck the details before authorizing payment.","主网报价已准备，商品 #{id}，总额 {total} nanotons。请核对后再确认付款。")
+          .replace("{id}",productId.toString()).replace("{total}",String(envelope.messages[0].amount)) :
+        t("Preview only. Product #{id}, total {total} nanotons (price {price} + reserve {reserve}). Payment remains disabled.","仅预览。商品 #{id}，总额 {total} nanotons（售价 {price} + 预留金 {reserve}）。付款保持禁用。")
+          .replace("{id}",productId.toString()).replace("{total}",String(language==="zh"?quote.totalNano:envelope.messages[0].amount))
+          .replace("{price}",quote.priceNano.toString()).replace("{reserve}",quote.reserveNano.toString()))
       return envelope
     } catch (cause) {
       if (observationEpoch === v3ObservationEpoch.current) {
@@ -1455,7 +1459,8 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
           ? t("Payment observed (not finalized)", "已观察到付款（尚未最终确认）")
           : mirror.payment_state === "finalized"
             ? t("Payment finalized by index", "索引记录付款已最终确认")
-            : t(`Payment: ${mirror.payment_state}`, `付款：${mirror.payment_state}`)
+            : mirror.payment_state==="rejected"?t("Payment rejected","付款已拒绝"):
+              mirror.payment_state==="manual_review"?t("Payment under manual review","付款待人工复核"):t("Payment unverified","付款未核验")
         const settlementProgress = mirror.settlement_progress === "quorum_assembled"
           ? t("3/3 signatures assembled", "已组装 3/3 签名")
           : mirror.settlement_progress === "prepared_only"
@@ -1465,10 +1470,9 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
               : mirror.settlement_progress === "vault_observed_unfinalized"
                 ? t("Vault change observed; finality not established", "已观察到 Vault 变更，尚未确认最终性")
                 : ""
-        progress = t(
-          `${payment}; NFT delivery: ${mirror.nft_delivery_state}; reserve: ${mirror.reserve_state}; settlement: ${mirror.settlement_state}. ${settlementProgress} Read-only server index, not a fresh finality proof.`,
-          `${payment}；NFT 交付：${mirror.nft_delivery_state}；预留金：${mirror.reserve_state}；结算：${mirror.settlement_state}。${settlementProgress}以上为只读服务器记录，不是实时最终性证明。`
-        )
+        progress = [payment, t("NFT delivery {delivery} · reserve {reserve} · settlement {settlement}.","NFT 交付 {delivery} · 预留金 {reserve} · 结算 {settlement}。")
+          .replace("{delivery}",mirror.nft_delivery_state).replace("{reserve}",mirror.reserve_state).replace("{settlement}",mirror.settlement_state),
+          settlementProgress, t("Read-only server index, not a fresh finality proof.","以上为只读服务器记录，不是实时最终性证明。")].filter(Boolean).join(" ")
       } else if (!mirrorError && mirror?.success === true &&
                  mirror?.found === true && mirror?.order_id !== observation.orderId.toString(10)) {
         throw new Error(t("Mainnet order index conflicts with on-chain order ID.", "主网索引订单编号与链上订单不一致。"))
@@ -1507,10 +1511,8 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
       // clears the durable payment-attempt lock or treats local state as
       // authorization for a new transaction.
       setV3MainnetOrderWatching(!completed)
-      setV3MainnetOrderMessage(t(
-        `Mainnet order #${observation.orderId.toString()}, listing status ${status}, reserve getter ${reserve}. ${progress}`,
-        `主网订单 #${observation.orderId.toString()}，商品状态码 ${status}，链上预留金状态码 ${reserve}。${progress}`
-      ))
+      setV3MainnetOrderMessage(t("Mainnet order #{id}, listing status {status}, reserve status {reserve}.","主网订单 #{id}，商品状态码 {status}，链上预留金状态码 {reserve}。")
+        .replace("{id}",observation.orderId.toString()).replace("{status}",String(status)).replace("{reserve}",String(reserve))+" "+progress)
     } catch (cause) {
       if (observationEpoch === v3ObservationEpoch.current) {
         setV3MainnetOrderMessage(cause instanceof Error ? cause.message : "Mainnet order query failed")
@@ -1738,7 +1740,7 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
           {t("Reload", "重新加载")}
         </button>
         <button type="button" onClick={goBack} className="block text-sm text-zinc-400 underline">
-          {t("Back", "返回上一页")}
+          <BackArrow/> {t("Back", "返回上一页")}
         </button>
       </div>
     )
@@ -1757,16 +1759,11 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
           )}
         </p>
         <button type="button" onClick={goBack} className="text-sm text-zinc-400 underline">
-          {t("Back", "返回上一页")}
+          <BackArrow/> {t("Back", "返回上一页")}
         </button>
       </div>
     )
   }
-
-  const typeLabel =
-    language === "en"
-      ? PRODUCT_TYPE_LABELS[product.type]
-      : PRODUCT_TYPE_LABELS_ZH[product.type]
 
   const metadata = product.productMetadata ?? {}
   const animatedUrl = typeof metadata.animated_url === "string" ? metadata.animated_url : null
@@ -1776,14 +1773,6 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
   const attributes = rawAttributes && typeof rawAttributes === "object" && !Array.isArray(rawAttributes)
     ? Object.entries(rawAttributes as Record<string, unknown>).filter(([, value]) => typeof value === "string" && value.trim())
     : []
-  const attributeLabels: Record<string, [string, string]> = {
-    model: ["Model", "型号"],
-    backdrop: ["Backdrop", "背景"],
-    symbol: ["Symbol", "符号"],
-    quantity: ["Quantity", "数量"],
-    number: ["Number", "编号"],
-  }
-
   const isGift = product.type === "gift"
   const giftSource = giftAnimation?.match(/^https:\/\/nft\.fragment\.com\/gift\/([a-z0-9_-]+)\.lottie\.json$/)?.[1]
   const historyUrl = giftDetails.data?.fragmentUrl ?? (giftSource ? "https://fragment.com/gift/" + giftSource : null)
@@ -1794,97 +1783,44 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
     return typeof value === "string" ? value : null
   }
   const giftRows: [string, string | null][] = [
-    [t("Owner", "持有人"), giftDetails.data?.owner ?? null],
-    [t("Model", "型号"), attributeValue("model")],
-    [t("Backdrop", "背景"), attributeValue("backdrop")],
-    [t("Symbol", "符号"), attributeValue("symbol")],
-    [t("Issued", "发行数量"), giftDetails.data?.issued ?? attributeValue("quantity")],
+    [copy("owner"), giftDetails.data?.owner ?? null],
+    [copy("model"), attributeValue("model")],
+    [copy("backdrop"), attributeValue("backdrop")],
+    [copy("symbol"), attributeValue("symbol")],
+    [copy("issued"), giftDetails.data?.issued ?? attributeValue("quantity")],
   ]
 
-  return (
-    <div className={isGift ? "mx-auto max-w-4xl space-y-5" : "mx-auto max-w-xl space-y-6 rounded-3xl border border-white/10 p-6"}>
-      <header className="flex flex-wrap items-center gap-3">
-        <button type="button" onClick={goBack} aria-label={t("Back", "返回上一页")} title={t("Back", "返回上一页")}
-          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7" /></svg>
-        </button>
-        {isGift ? <>
-          <h1 className="min-w-0 break-words text-2xl font-bold text-white sm:text-3xl">{product.title}</h1>
-          <span className={product.status === "sold" ? "rounded-md bg-red-500/10 px-2 py-1 text-xs font-semibold text-red-300" : "rounded-md bg-emerald-500/10 px-2 py-1 text-xs font-semibold text-emerald-300"}>{product.status === "sold" ? t("Sold", "已售出") : t("For sale", "出售中")}</span>
-        </> : <p className="text-xs uppercase tracking-wider text-zinc-500">{typeLabel}</p>}
-        {product.nftItemAddress&&<AssetWatchLink id={product.id} source="product"/>}
-      </header>
-      <div className={isGift ? "grid min-w-0 items-start gap-6 md:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]" : "space-y-6"}>
-        <div className={isGift ? "order-1 min-w-0 space-y-3 md:order-2" : "space-y-6"}>
-      {giftAnimation ? (
-        <GiftDetailMedia key={giftAnimation} imageUrl={product.imageUrl} animationUrl={giftAnimation}
-          title={product.title} replayLabel={t("Replay gift animation", "重新播放礼物动画")} />
-      ) : product.imageUrl && (
-        <div className="relative aspect-square w-full overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]">
-          <img
-            src={product.imageUrl}
-            alt={product.title}
-            className="absolute inset-0 h-full w-full object-cover"
-            onError={(event) => {
-              event.currentTarget.style.display = "none"
-            }}
-          />
-        </div>
-      )}
+  const number=product.type==="number"
+  const handle=number?formatTelegramNumber(product.title):product.title.replace(/^@/,"")
+  const username=product.type==="username"&&normalizeListingUsername(handle)
+  const title=username?handle+".t.me":number?handle:product.title
+  const sold=product.status==="sold"
+  const amount=displayNano(displayPrice)
+  const buyLabel=amount===null?copy("buy"):<><span>{copy("buyFor")}</span><Price amount={amount} cutout/></>
+  const status=sold?"sold":product.listingMode==="auction"?"auction":"sale"
+  const history=isGift&&<section className="ud-history">
+    <h2>{copy("history")}</h2>
+    <div>
+      <table aria-label={copy("history")}>
+        <thead><tr><th>{copy("trade")}</th><th>{copy("date")}</th><th>{copy("buyer")}</th></tr></thead>
+        <tbody>{giftDetails.data?.history.map(row=><tr key={row.id}>
+          <td>{row.amount?<><GramTokenMark className="inline-block h-4 w-4"/> <bdi dir="ltr">{row.amount}</bdi></>:copy("transfer")}</td>
+          <td>{row.timestamp?<time dir="ltr">{new Date(row.timestamp*1000).toISOString().slice(0,16).replace("T"," ")} UTC</time>:row.dateLabel}</td>
+          <td><a className="ud-link" dir="ltr" href={walletLink(row.address)} target="_blank" rel="noreferrer" title={row.address}>{shortWallet(row.address)}</a></td>
+        </tr>)}</tbody>
+      </table>
+            {giftDetails.busy && <p role="status" className="px-4 py-4 text-center text-sm text-zinc-400">{t("Loading history…", "正在加载持有历史…")}</p>}
+            {!giftDetails.busy && !giftDetails.data?.history.length && <p className="px-4 py-5 text-center text-sm text-zinc-400">{giftDetails.data?.historyStatus === "available" ? t("No indexed transfers found.", "未找到已索引的转移记录。") : giftDetails.data?.historyStatus === "no_public_chain" ? t("No public on-chain NFT address found for this Telegram gift. On-chain history is unavailable.", "该 Telegram 礼物尚未找到公开链上 NFT 地址，无法展示链上持有历史。") : t("Ownership history is currently unavailable.", "暂时无法获取持有历史。")}</p>}
+            {giftDetails.error && <p className="px-4 py-2 text-center text-xs text-amber-300">{t("Unable to refresh public gift data.", "公开礼物数据刷新失败。")}</p>}
+            {giftDetails.data?.historySource && <p className="px-4 py-2 text-xs text-zinc-400">{giftDetails.data.historySource === "toncenter" ? t("Source: TON chain index; prices only when identified by TonAPI.", "来源：TON 链上索引；仅展示 TonAPI 已识别的成交金额。") : t("Source: public Fragment history; only currently published rows.", "来源：Fragment 公开历史，仅展示当前公开记录。")}</p>}
+            {giftDetails.data?.nextOffset != null && <button type="button" disabled={giftDetails.busy} onClick={() => void giftDetails.loadMore()} className="block w-full border-t border-black/20 px-4 py-3 text-center text-sm font-semibold text-sky-300 hover:bg-white/5 disabled:opacity-50">{copy("more")}</button>}
+            {historyUrl && <a href={historyUrl} target="_blank" rel="noreferrer" className="block border-t border-black/20 px-4 py-3 text-center text-sm font-semibold text-sky-300 hover:bg-white/5">{t("View ownership history on Fragment", "在 Fragment 查看持有历史")}</a>}
+    </div>
+  </section>
 
-      {animatedUrl && !giftAnimation && (
-        <div className="overflow-hidden rounded-2xl border border-white/10 bg-black/20">
-          <video src={animatedUrl} controls playsInline preload="metadata" className="max-h-[520px] w-full object-contain" />
-        </div>
-      )}
-
-
-          {isGift && telegramUrl && (
-            <a href={telegramUrl} target="_blank" rel="noreferrer" className="inline-block break-all text-sm text-sky-300 hover:underline">{t("View original Telegram gift page", "查看 Telegram 原始礼物页面")}</a>
-          )}
-        </div>
-        <div className={isGift ? "order-2 min-w-0 space-y-5 md:order-1" : "space-y-6"}>
-          {isGift ? (
-            <>
-              <dl className="overflow-hidden rounded-xl bg-[#202930] text-sm">
-                {giftRows.map(([label, value], index) => (
-                  <div key={label} className="grid grid-cols-[minmax(78px,0.8fr)_minmax(0,1.6fr)] gap-3 border-b border-black/20 px-4 py-3 last:border-0">
-                    <dt className="text-[#9aabba]">{label}</dt>
-                    <dd className="min-w-0 break-words font-semibold text-white">{index === 0 && value ? <>{giftDetails.data?.ownerAddress ? <a href={walletLink(giftDetails.data.ownerAddress)} target="_blank" rel="noreferrer" title={giftDetails.data.ownerAddress} className="text-sky-300 hover:underline">{shortWallet(value)}</a> : <span>{value}</span>}</> : value ?? (giftDetails.busy && (index === 0 || index === 4) ? t("Loading…", "加载中…") : "—")}</dd>
-                  </div>
-                ))}
-              </dl>
-              <section className="overflow-hidden rounded-xl bg-[#202930]">
-                <div className="bg-[#283440] px-4 py-3 text-sm font-medium text-[#9aabba]">{t("Sale Price", "出售价格")}</div>
-                <div className="flex items-center gap-2 px-4 py-4 text-lg font-bold text-white">
-                  <GramTokenMark className="h-5 w-5" />{displayPrice===null?t("Rate unavailable","汇率暂不可用"):displayPrice+" GRAM"}
-                </div>
-              </section>
-            </>
-          ) : (
-            <>
-              {attributes.length > 0 && (
-                <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-                  <h2 className="mb-3 text-sm font-semibold text-white">{t("Collectible attributes", "收藏品属性")}</h2>
-                  <dl className="grid grid-cols-2 gap-3">
-                    {attributes.map(([key, value]) => (
-                      <div key={key} className="min-w-0">
-                        <dt className="text-xs text-zinc-500">{attributeLabels[key]?.[language === "en" ? 0 : 1] ?? key}</dt>
-                        <dd className="mt-1 break-words text-sm text-zinc-200">{String(value)}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                </section>
-              )}
-              {telegramUrl && <a href={telegramUrl} target="_blank" rel="noreferrer" className="inline-block text-sm text-sky-300 underline">{t("View original Telegram gift page", "查看 Telegram 原始礼物页面")}</a>}
-              {product.type === "username" && <p className="text-base font-medium tracking-wide text-zinc-300">username</p>}
-              <h1 className="text-4xl font-medium text-white">{product.type === "number" ? formatTelegramNumber(product.title) : product.title}</h1>
-              <p className="text-zinc-400">{product.subtitle}</p>
-              <p className="flex items-center gap-2 text-3xl font-semibold text-emerald-300"><GramTokenMark className="h-7 w-7" />{displayPrice===null?t("Rate unavailable","汇率暂不可用"):displayPrice+" GRAM"}</p>
-            </>
-          )}
-
-      <AdminSaleCountdown product={product}/>
+  // Keep the existing purchase, confirmation, seller and order components as the
+  // action slot. Display data is never passed back into any payment handler.
+  const actions=<div className="ud-actions gap-2">
       {product.status === "sold" && (
         <p role="status" className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-sm text-amber-100">
           {t("Sold — new purchases are closed. Existing buyer order details remain available below.",
@@ -1899,33 +1835,31 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
           {product.status==="listed"&&product.listingMode!=="auction"&&isSeller&&isWalletVerified&&<V4NegotiationSeller key={product.id} productId={product.id} t={t}/>}
           {product.status==="listed"&&!isSeller&&<button type="button" onClick={()=>void previewV4MainnetPurchase()} disabled={v3MainnetQuoteBusy} className="w-full rounded-xl bg-sky-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{v3MainnetQuoteBusy?t("Checking…","正在核验…"):t("Check V4 purchase quote","查询 V4 购买报价")}</button>}
           <p role="status" className="text-xs text-zinc-400">{isSeller?t("V4 seller delisting is not yet enabled.","V4 卖家下架尚未开放。"):t("V4 payment and settlement are not yet enabled.","V4 付款及结算尚未开放。")}</p>
-          {!isSeller&&product.listingMode!=="auction"&&<div className="flex gap-2">
-            {product.status==="listed"&&<button type="button" onClick={()=>void submitV4MainnetPurchase()} disabled={true} className="flex-1 rounded-xl bg-sky-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{t("Buy","购买")}</button>}
-            <V4NegotiationBuyer key={product.id+":"+walletAddress} productId={product.id} listed={product.status==="listed"} t={t}/>
-          </div>}
+          {!isSeller&&product.listingMode!=="auction"&&product.status==="listed"&&
+            <button type="button" onClick={()=>void submitV4MainnetPurchase()} disabled={true} className="ud-primary w-full">{buyLabel}</button>}
           {v3MainnetOrderMessage&&<p role="status" className="text-xs text-zinc-300">{v3MainnetOrderMessage}</p>}
           {v3MainnetQuoteMessage&&<p role="status" className="text-xs text-zinc-300">{v3MainnetQuoteMessage}</p>}
         </section>
       ) : product.deliveryMode === "manual" ? (
         <section className="space-y-3">
           {product.status === "listed" && !checkout && (
-            <button type="button" onClick={() => void startManualCheckout()} disabled={checkoutBusy} className="w-full rounded-full bg-sky-600 px-4 py-3 text-sm font-semibold text-white hover:bg-sky-500 disabled:opacity-50">
-              {checkoutBusy ? "正在创建订单…" : "立即购买"}
+            <button type="button" onClick={() => void startManualCheckout()} disabled={checkoutBusy} className="ud-primary w-full">
+              {checkoutBusy ? t("Creating order…","正在创建订单…") : buyLabel}
             </button>
           )}
           {checkout && (
             <div className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.04] p-4">
-              <div className="flex items-center justify-between gap-3"><span className="text-xs text-zinc-500">订单号</span><span className="text-sm font-semibold text-white">{checkout.orderNo}</span></div>
-              <div className="flex items-center justify-between gap-3"><span className="text-xs text-zinc-500">应付金额</span><span className="text-lg font-bold text-white">{checkout.amount} {checkout.currency==="TON"?"GRAM":checkout.currency}</span></div>
-              <div><p className="mb-1 text-xs text-zinc-500">收款钱包</p><p className="break-all rounded-lg bg-black/20 p-3 text-xs text-zinc-300">{checkout.paymentAddress}</p></div>
-              <p className="text-xs text-amber-200">请使用当前已验证的钱包付款，并在备注中保留订单号。订单有效期至：{new Date(checkout.expiresAt).toLocaleString()}</p>
+              <div className="flex items-center justify-between gap-3"><span className="text-xs text-zinc-500">{t("Order number","订单号")}</span><span className="text-sm font-semibold text-white">{checkout.orderNo}</span></div>
+              <div className="flex items-center justify-between gap-3"><span className="text-xs text-zinc-500">{t("Amount due","应付金额")}</span><span className="text-lg font-bold text-white">{checkout.amount} {checkout.currency==="TON"?"GRAM":checkout.currency}</span></div>
+              <div><p className="mb-1 text-xs text-zinc-500">{t("Payment address","收款钱包")}</p><p className="break-all rounded-lg bg-black/20 p-3 text-xs text-zinc-300">{checkout.paymentAddress}</p></div>
+              <p className="text-xs text-amber-200">{t("Pay with the verified wallet and keep the order number in the comment. Expires","请使用当前已验证的钱包付款，并在备注中保留订单号。订单有效期至")} {new Date(checkout.expiresAt).toLocaleString(language)}</p>
               {!paymentVerified && (
                 <div className="grid gap-2 sm:grid-cols-2">
-                  <button type="button" onClick={() => void payManualOrder()} disabled={checkoutBusy} className="rounded-full bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-500 disabled:opacity-50">使用 TON Connect 付款</button>
-                  <button type="button" onClick={() => void verifyManualPayment(checkout.orderId)} disabled={checkoutBusy} className="rounded-full border border-white/15 px-4 py-2.5 text-sm text-zinc-200 hover:bg-white/5 disabled:opacity-50">核实付款</button>
+                  <button type="button" onClick={() => void payManualOrder()} disabled={checkoutBusy} className="rounded-full bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-500 disabled:opacity-50">{t("Pay with TON Connect","使用 TON Connect 付款")}</button>
+                  <button type="button" onClick={() => void verifyManualPayment(checkout.orderId)} disabled={checkoutBusy} className="rounded-full border border-white/15 px-4 py-2.5 text-sm text-zinc-200 hover:bg-white/5 disabled:opacity-50">{t("Verify payment","核实付款")}</button>
                 </div>
               )}
-              {paymentVerified && <p className="text-sm text-emerald-300">已确认收款 · 等待管理员人工交付</p>}
+              {paymentVerified && <p className="text-sm text-emerald-300">{t("Payment confirmed · awaiting delivery","已确认收款 · 等待管理员人工交付")}</p>}
             </div>
           )}
           {checkoutMessage && <p role="status" className="rounded-xl bg-white/[0.05] p-3 text-xs leading-5 text-zinc-300">{checkoutMessage}</p>}
@@ -1938,8 +1872,8 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
             </button>
           ) : (
             <>
-              <button type="button" onClick={()=>void submitV3MainnetPurchase()} disabled={!v3MainnetCheckoutEnabled||v3MainnetQuoteBusy||v3MainnetOrderWatching} className="w-full rounded-xl bg-sky-600 px-4 py-3 text-sm font-semibold text-white hover:bg-sky-500 disabled:opacity-50">
-                {v3MainnetOrderWatching?t("Purchase pending…","购买处理中…"):v3MainnetQuoteBusy?t("Preparing purchase…","正在准备购买…"):t("Buy","购买")}
+              <button type="button" onClick={()=>void submitV3MainnetPurchase()} disabled={!v3MainnetCheckoutEnabled||v3MainnetQuoteBusy||v3MainnetOrderWatching} className="ud-primary w-full">
+                {v3MainnetOrderWatching?t("Purchase pending…","购买处理中…"):v3MainnetQuoteBusy?t("Preparing purchase…","正在准备购买…"):buyLabel}
               </button>
               {v3MainnetCheckoutEnabled && <p className="text-xs text-zinc-400">{t("Total with 0.2 GRAM reserve","含 0.2 GRAM 预留金的总额")}: {formatMainnetTon((toNano(product.priceTonExact)+200000000n).toString())} GRAM</p>}
               {!v3MainnetCheckoutEnabled&&<p role="status" className="text-xs text-zinc-400">{v3MainnetReleaseStatus==="checking"?t("Checking availability…","正在检查购买状态…"):t("Purchase currently unavailable.","暂不可购买。")}</p>}
@@ -1956,7 +1890,7 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
             )}</p>
           )}
           {!isSeller && v3MainnetOrderPhase && (
-            <div aria-label="Mainnet order progress" className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
+            <div aria-label={t("Purchase progress (read only)","购买进度（只读）")} className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
               <p className="mb-2 text-xs font-medium text-zinc-200">{t("Purchase progress (read only)", "购买进度（只读）")}</p>
               <ol className="space-y-2 text-xs text-zinc-300">
                 {([
@@ -2020,34 +1954,38 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
           )}
         </>
       )}
-
-        </div>
-      </div>
-      {isGift && (
-        <section className="space-y-4 pt-4">
-          <h2 className="text-xl font-bold text-white sm:text-2xl">{t("Ownership History", "持有历史")}</h2>
-          <div className="overflow-hidden rounded-xl bg-[#202930]">
-            <div className="grid grid-cols-[1fr_1fr_1fr] gap-2 bg-[#283440] px-4 py-3 text-xs font-semibold text-[#9aabba] sm:text-sm">
-              <span>{t("Sale price", "成交价格")}</span><span>{t("Date", "日期")}</span><span>{t("Buyer", "买家")}</span>
-            </div>
-            {giftDetails.data?.history.map(row => (
-              <div key={row.id} className="grid grid-cols-[1fr_1fr_1fr] gap-2 border-t border-black/20 px-4 py-3 text-xs sm:text-sm">
-                <span className="flex items-center gap-1 font-semibold text-white">{row.amount ? <><GramTokenMark className="h-4 w-4 shrink-0" />{row.amount}</> : t("Transferred", "已转移")}</span>
-                <span className="break-words text-zinc-400">{row.timestamp ? new Date(row.timestamp * 1000).toLocaleString() : row.dateLabel}</span>
-                <a href={walletLink(row.address)} target="_blank" rel="noreferrer" title={row.address} className="min-w-0 truncate text-sky-300 hover:underline">{shortWallet(row.address)}</a>
-              </div>
-            ))}
-            {giftDetails.busy && <p role="status" className="px-4 py-4 text-center text-sm text-zinc-400">{t("Loading history…", "正在加载持有历史…")}</p>}
-            {!giftDetails.busy && !giftDetails.data?.history.length && <p className="px-4 py-5 text-center text-sm text-zinc-400">{giftDetails.data?.historyStatus === "available" ? t("No indexed transfers found.", "未找到已索引的转移记录。") : giftDetails.data?.historyStatus === "no_public_chain" ? t("No public on-chain NFT address found for this Telegram gift. On-chain history is unavailable.", "该 Telegram 礼物尚未找到公开链上 NFT 地址，无法展示链上持有历史。") : t("Ownership history is currently unavailable.", "暂时无法获取持有历史。")}</p>}
-            {giftDetails.error && <p className="px-4 py-2 text-center text-xs text-amber-300">{t("Unable to refresh public gift data.", "公开礼物数据刷新失败。")}</p>}
-            {giftDetails.data?.historySource && <p className="px-4 py-2 text-xs text-zinc-400">{giftDetails.data.historySource === "toncenter" ? t("Source: TON chain index; prices only when identified by TonAPI.", "来源：TON 链上索引；仅展示 TonAPI 已识别的成交金额。") : t("Source: public Fragment history; only currently published rows.", "来源：Fragment 公开历史，仅展示当前公开记录。")}</p>}
-            {giftDetails.data?.nextOffset != null && <button type="button" disabled={giftDetails.busy} onClick={() => void giftDetails.loadMore()} className="block w-full border-t border-black/20 px-4 py-3 text-center text-sm font-semibold text-sky-300 hover:bg-white/5 disabled:opacity-50">{t("Show more", "显示更多")}</button>}
-            {historyUrl && <a href={historyUrl} target="_blank" rel="noreferrer" className="block border-t border-black/20 px-4 py-3 text-center text-sm font-semibold text-sky-300 hover:bg-white/5">{t("View ownership history on Fragment", "在 Fragment 查看持有历史")}</a>}
-          </div>
-        </section>
-      )}
-    </div>
-  )
+  </div>
+  return <>
+    <DetailCategories category={product.type}/>
+    <article data-asset={number?"phone_number":product.type} className="ud-wrap">
+      <OffchainMarketFrame variant="collectible" mobile={phone} goBack={goBack} backText={copy("back")}
+        title={title} status={<span className="ud-tag" data-state={status}>{copy(status)}</span>}
+        subscribe={product.nftItemAddress&&<AssetWatchLink id={product.id} source="product"/>}
+        price={<SalePanel amount={amount} fixed={anchor===null} last={status!=="sale"}/>}
+        giftMedia={isGift&&<div className="ud-art">
+          <GiftDetailMedia key={product.id+":"+giftAnimation} imageUrl={product.imageUrl} animationUrl={giftAnimation??undefined}
+            title={title} replayLabel={copy("replay")} missingLabel={copy("missing")}/>
+        </div>}
+        fields={<>
+          {isGift?giftRows.map(([label,value],i)=><div key={label}>
+            <dt>{label}</dt><dd>{i===0&&value&&giftDetails.data?.ownerAddress?
+              <a className="ud-link" href={walletLink(giftDetails.data.ownerAddress)} target="_blank" rel="noreferrer"
+                title={giftDetails.data.ownerAddress}><bdi dir="ltr">{shortWallet(value)}</bdi></a>:<bdi>{value||"—"}</bdi>}</dd>
+          </div>):number||username?<NameFields number={number} handle={handle}/>:null}
+          <div><dt>{copy("ownership")}</dt><dd>{copy("unknown")}</dd></div>
+        </>}
+        countdown={<AdminSaleCountdown product={product}/>}
+        actions={actions}
+        auxiliary={<>
+          {isV4Listing&&!isSeller&&product.listingMode!=="auction"&&<div className="ud-aux">
+            <V4NegotiationBuyer key={product.id+":"+walletAddress} productId={product.id} listed={product.status==="listed"} t={t}/>
+          </div>}
+          {telegramUrl&&isGift&&<a className="ud-link block text-center" href={telegramUrl} target="_blank" rel="noreferrer">{t("View original Telegram gift page","查看 Telegram 原始礼物页面")}</a>}
+          {animatedUrl&&!giftAnimation&&<video src={animatedUrl} controls playsInline preload="metadata" className="mx-auto max-h-64 max-w-full"/>}
+        </>}
+        history={history}/>
+    </article>
+  </>
 }
 
 

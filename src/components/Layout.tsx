@@ -54,7 +54,7 @@ export function Layout({marketReview=false}:{marketReview?:boolean}={}) {
   const compact=useCompactHeader()
   const phone=useMarketPhone()
   const drawer=useRef<HTMLDialogElement>(null)
-  const mobile=marketReview&&phone
+  const mobile=phone
   const closeDrawer=()=>drawer.current?.close()
   useEffect(()=>{drawer.current?.close()},[key])
   const inviteCode=new URLSearchParams(search).get("ref")??""
@@ -64,6 +64,14 @@ export function Layout({marketReview=false}:{marketReview?:boolean}={}) {
   const header=useRef<HTMLElement>(null)
   useEffect(()=>{const el=header.current;if(!el)return;const observer=new ResizeObserver(()=>document.documentElement.style.setProperty("--market-header-offset",(el.offsetHeight+12)+"px"));observer.observe(el);return()=>{observer.disconnect();document.documentElement.style.removeProperty("--market-header-offset")}},[])
 
+  const platform=<nav className="drawer-platform" aria-labelledby="platform-label">
+    <h2 id="platform-label">{t("Platform","平台")}</h2>
+    {platformLinks.map(item=><Link key={item.to} to={item.to}>
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6">{item.icon}</svg>
+      {t(item.en,item.zh)}
+    </Link>)}
+  </nav>
   const home={to:"/",en:"Home",zh:"首页"}
   const premium={...NAV_ITEMS.premium,en:"Premium",zh:"Premium"}
   const primary=config.header.map(id=>id==="channels"?home:id==="premium"?premium:NAV_ITEMS[id])
@@ -85,23 +93,15 @@ export function Layout({marketReview=false}:{marketReview?:boolean}={}) {
             </div>
             <dialog ref={drawer} className="account-drawer" aria-label={t("Account menu","账户菜单")}
               onClick={event=>{if(event.target===event.currentTarget)closeDrawer()}}>
-              <div className="drawer-scroll">
+              <div className="drawer-scroll" data-account-menu>
                 <button type="button" className="account-close" aria-label={t("Close","关闭")} onClick={closeDrawer}>
                   <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" strokeWidth="2"><path d="M4 4l16 16M20 4 4 20"/></svg>
                 </button>
                 <div className="drawer-content">
                   <ConnectTonButton inline beforeConnect={closeDrawer}/>
-                  <nav className="drawer-platform" aria-labelledby="platform-label">
-                    <h2 id="platform-label">{t("Platform","平台")}</h2>
-                    {platformLinks.map(item=><Link key={item.to} to={item.to}>
-                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                        strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6">{item.icon}</svg>
-                      {t(item.en,item.zh)}
-                    </Link>)}
-                  </nav>
+                  <ConnectTelegramButton inline>{platform}</ConnectTelegramButton>
+                  {marketReview&&platform}
                 </div>
-                <p className="drawer-hint">{t("Connect TON to view assets and orders. Connect Telegram to manage usernames.","连接 TON 查看资产和订单，连接 Telegram 管理用户名。")}</p>
-                <div className="drawer-telegram"><ConnectTelegramButton/></div>
               </div>
             </dialog>
           </>:<>
@@ -129,13 +129,12 @@ export function Layout({marketReview=false}:{marketReview?:boolean}={}) {
         <div className={"mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-5 gap-y-2 px-4 text-xs text-zinc-400 "+spacing.footer}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Link to="/" className="font-bold tracking-wide text-zinc-200">FREEGMENT</Link>
-            {marketReview&&tagline}
+            {tagline}
             <span>© {new Date().getFullYear()} Freegment.</span>
           </div>
           <nav className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-            {config.footer.map(id=>{const item=marketReview&&id==="auctions"?home:NAV_ITEMS[id];return <Link key={id} to={item.to} className="hover:text-white">{t(item.en,item.zh)}</Link>})}
+            {config.footer.map(id=>{const item=id==="auctions"?home:NAV_ITEMS[id];return <Link key={id} to={item.to} className="hover:text-white">{t(item.en,item.zh)}</Link>})}
             <Link to="/invite" className="hover:text-white">{t("Invite & Earn","邀请推广")}</Link>
-            {!marketReview&&tagline}
           </nav>
         </div>
       </footer>

@@ -1,14 +1,22 @@
+import {BackArrow} from "../components/BackArrow"
 import { useEffect, useState } from "react"
 import { useLocation, useNavigate, useParams } from "react-router-dom"
+import {DetailCategories} from "../components/MarketCategories"
+import {AuxiliaryIcon,PeerFields,SalePanel} from "../components/UsernameDetail"
+import {usernameCopy} from "../lib/username-copy"
+import {publicPeerHandle,type PeerDetail} from "../lib/username-view"
+import {useMarketPhone} from "../hooks/useMarketPhone"
 import {OffchainMarketFrame} from "../components/OffchainMarketFrame"
 import { OffchainPurchaseIntent } from "../components/OffchainPurchaseIntent"
-import { offchainDetail, tonAmount, type OffchainDetailListing } from "../lib/offchain-market"
+import { offchainDetail, type OffchainDetailListing } from "../lib/offchain-market"
 import { useLanguage } from "../lib/useLanguage"
 
 const marketPath = "/?category=offchain"
 
 export function OffchainMarketPage() {
-  const { t } = useLanguage()
+  const { t,language } = useLanguage()
+  const copy=usernameCopy(language)
+  const phone=useMarketPhone()
   const { chatId, manualUsername } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
@@ -76,10 +84,6 @@ export function OffchainMarketPage() {
   },[chatId,manualUsername,catalog,revision])
   const info = c?.source==="customer" ? c.public_info : undefined
   const memberCount = typeof info?.member_count === "number" && Number.isSafeInteger(info.member_count) && info.member_count >= 0 ? info.member_count : null
-  const typeName = c?.chat_type === "bot" ? "Bot" : c?.chat_type === "supergroup" ? t("Public group", "公开群组") : t("Public channel", "公开频道")
-  const publicUsername = c && /^[A-Za-z0-9_]{1,32}$/.test(c.username) ? c.username : null
-  const telegramUrl = publicUsername ? "https://t.me/" + publicUsername : null
-
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(window.location.origin + window.location.pathname)
@@ -103,18 +107,40 @@ export function OffchainMarketPage() {
     </div>
     : !c ? <div role="status" className={panel}>{t("This listing is unavailable or no longer verified.", "该商品已下架或所有权核验已失效。")}</div>
     : null
-  return <OffchainMarketFrame goBack={goBack} copyLink={copyLink} copied={copied} empty={empty}
-    title={c?"@"+c.username:""} typeName={typeName} reserved={!!c?.reserved}
-    amount={c?tonAmount(c.price_nano)+" GRAM":""} pricing={t("Fixed price","固定价格")}
-    verification={c&&<span className={c.ownership_verified?"text-emerald-300":"text-amber-200"}>{c.ownership_verified?t("Ownership verified", "所有权已验证"):t("Listing approved", "挂牌已核准")}</span>}
-    fields={c&&<>
-            <div className="flex flex-wrap justify-between gap-2 py-2"><dt className="text-zinc-400">{t("Asset type", "资产类型")}</dt><dd className="font-semibold text-white">{typeName}</dd></div>
-            <div className="flex flex-wrap justify-between gap-2 py-2"><dt className="text-zinc-400">{t("Telegram username", "Telegram 用户名")}</dt><dd className="max-w-full break-all font-semibold text-white" dir="ltr">@{c.username}</dd></div>
-            {telegramUrl && <div className="flex flex-wrap justify-between gap-2 py-2"><dt className="text-zinc-400">{t("Public page", "公开网页")}</dt><dd className="min-w-0 break-all"><a href={telegramUrl} target="_blank" rel="noopener noreferrer" className="text-sky-300 hover:underline" dir="ltr">{telegramUrl}</a></dd></div>}
-            {c.chat_type!=="bot"&&<div className="flex flex-wrap justify-between gap-2 py-2"><dt className="text-zinc-400">{c.chat_type==="channel"?t("Subscribers","订阅人数"):t("Members","成员数")}</dt><dd className="tabular-nums">{memberCount===null?t("Unknown","未知"):memberCount.toLocaleString()}</dd></div>}
-    </>}
-    actions={c&&(c.source==="customer" && intentEnabled && !c.reserved ? <OffchainPurchaseIntent key={c.chat_id+":"+c.price_nano} listing={c}/> : <button type="button" disabled className="min-h-11 cursor-not-allowed rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white opacity-50">
-            {c.reserved ? t("Reserved", "已预订") : t("Buy now — unavailable", "立即购买 · 暂未开放")}
-          </button>)}
-    history={t("Verified transaction history is not currently available for this off-chain asset. No on-chain NFT ownership history is implied.", "此未上链资产目前没有可供展示的本站可信成交历史，不代表存在 NFT 链上持有历史。")}/>
+  const kind=c?.chat_type==="bot"?"bot":c?.chat_type==="supergroup"?"group":"channel"
+  const handle=publicPeerHandle(kind,c?.username)
+  const valid=!!handle&&handle!=="—"&&!!c&&
+    (c.chat_type===undefined||["channel","supergroup","bot"].includes(c.chat_type))&&/^[1-9][0-9]{0,18}$/.test(c.price_nano)
+  if(empty||!valid||!c)return <section className="user-detail space-y-3">
+    <button type="button" className="ud-back" onClick={goBack}><BackArrow/>{copy("back")}</button>
+    {empty??<p role="alert">{t("This listing is unavailable or no longer verified.","该商品已下架或所有权核验已失效。")}</p>}
+  </section>
+  const held=kind==="bot"
+  const peer:PeerDetail={kind,memberCount:memberCount??undefined,plainShare:true,
+    ownership:c.ownership_verified===true?"verified":"unknown",status:held?"held":"sale"}
+  return <>
+    <DetailCategories category="offchain"/>
+    <article className="ud-wrap" data-asset={kind}>
+      <OffchainMarketFrame variant="collectible" mobile={phone} goBack={goBack} backText={copy("back")}
+        title={handle} status={<span className="ud-tag" data-state={held||c.reserved?"held":"sale"}>
+          {held?copy("displayOnly"):c.reserved?t("Reserved","已预订"):copy("sale")}</span>}
+        price={<SalePanel amount={BigInt(c.price_nano)} fixed last={held}/>}
+        fields={<PeerFields peer={peer} handle={handle}/>}
+        subscribe={null} countdown={null}
+        actions={<div className="ud-actions">
+          {c.source==="customer"&&intentEnabled&&!c.reserved&&!held?
+            <details><summary className="ud-primary">{t("Prepare purchase","准备购买")}</summary>
+              <p className="my-2 text-sm">{copy("peerTerms")}</p>
+              <OffchainPurchaseIntent key={c.chat_id+":"+c.price_nano} listing={c}/>
+            </details>:
+            <button type="button" disabled className="ud-primary">{held?copy("held"):c.reserved?t("Reserved","已预订"):copy("unavailable")}</button>}
+        </div>}
+        auxiliary={<div className="ud-aux"><button type="button" onClick={()=>void copyLink()}>
+          <AuxiliaryIcon name="share"/>
+          {copied?t("Link copied","链接已复制"):copy("plainShare")}</button></div>}
+        history={<section className="ud-history"><h2>{copy("marketHistory")}</h2>
+          <div className="ud-no-trades">{copy("noMarketHistory")}</div></section>}
+      />
+    </article>
+  </>
 }

@@ -4,7 +4,7 @@ import { useVerifiedTonWallet } from "../hooks/useVerifiedTonWallet"
 import { useLanguage } from "../lib/useLanguage"
 import { tonConnect, connectedWallet } from "./FragmentConnectStyle"
 
-import {WalletNavigation,type MenuItem} from "./WalletNavigation"
+import {accountKeys,WalletNavigation,type MenuItem} from "./WalletNavigation"
 
 // TON DNS is presentation only. Reverse results must resolve back to the
 // server-verified wallet. Never pass an auth token to this public indexer.
@@ -51,15 +51,17 @@ export function ConnectTonButton({inline=false,beforeConnect}:{inline?:boolean;b
   useEffect(() => {
     if (!menuOpen) return
 
-    function handlePointerDown(event: PointerEvent) {
+    function handlePointerDown(event: Event) {
       if (event.target instanceof Node && !rootRef.current?.contains(event.target)) setMenuOpen(false)
     }
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") setMenuOpen(false)
     }
+    document.addEventListener("focusin", handlePointerDown)
     document.addEventListener("pointerdown", handlePointerDown)
     document.addEventListener("keydown", handleKeyDown)
     return () => {
+      document.removeEventListener("focusin", handlePointerDown)
       document.removeEventListener("pointerdown", handlePointerDown)
       document.removeEventListener("keydown", handleKeyDown)
     }
@@ -84,7 +86,7 @@ export function ConnectTonButton({inline=false,beforeConnect}:{inline?:boolean;b
       if (logoutInProgress.current) return
       logoutInProgress.current = true
       setLoggingOut(true)
-        try {
+      try {
         await disconnectWallet()
         setMenuOpen(false)
       } catch {
@@ -105,13 +107,19 @@ export function ConnectTonButton({inline=false,beforeConnect}:{inline?:boolean;b
   const shortAddress = walletAddress ? `${walletAddress.slice(0, 4)} ... ${walletAddress.slice(-5)}` : ""
 
   const walletLabel=domain?.address===rawWallet&&domain.name?domain.name:shortAddress
-  if(inline&&walletAddress)return <div className="wallet-panel">
+  const heading=<h2 className="account-section-title">{t("My Account","我的账户")}</h2>
+  if(inline&&walletAddress)return <div data-account="ton">
+    <div className="account-identity">
     <bdi dir="ltr">{walletLabel}</bdi>
-    <span>{t("Connected TON wallet","已连接 TON 钱包")}</span>
+    <small>{t("Connected TON wallet","已连接 TON 钱包")}</small>
+    </div>
+    {heading}
     <WalletNavigation inline loggingOut={loggingOut} onChoose={handleMenuItem}/>
   </div>
   return (
-    <div ref={rootRef} className="relative">
+    <div ref={rootRef} className="account-anchor" data-account="ton"
+      onKeyDown={walletAddress?event=>accountKeys(event,setMenuOpen):undefined}>
+      {inline&&heading}
       <button
         type="button"
         onClick={handleButtonClick}
@@ -119,6 +127,7 @@ export function ConnectTonButton({inline=false,beforeConnect}:{inline?:boolean;b
         aria-busy={connecting || verifying}
         aria-haspopup={walletAddress ? "menu" : undefined}
         aria-expanded={walletAddress ? menuOpen : undefined}
+        aria-controls={walletAddress&&menuOpen?"wallet-account-menu":undefined}
         aria-label={walletAddress ? t("Wallet menu: ", "钱包菜单：") + walletLabel : t("Connect TON wallet", "连接 TON 钱包")}
         title={walletAddress || undefined}
         className={walletAddress ? connectedWallet : tonConnect}
@@ -130,7 +139,7 @@ export function ConnectTonButton({inline=false,beforeConnect}:{inline?:boolean;b
         {walletAddress ? (
           <bdi dir="ltr" className="max-w-[180px] truncate whitespace-nowrap text-[15px] font-semibold tracking-[-0.02em]">{walletLabel}</bdi>
         ) : (
-          <span translate="no">Connect TON</span>
+          <span translate="no">{t("Connect TON","连接 TON")}</span>
         )}
         {walletAddress && <svg viewBox="0 0 20 20" aria-hidden="true" className={`h-4 w-4 shrink-0 fill-none stroke-current opacity-75 transition-transform duration-150 ${menuOpen ? "rotate-180" : ""}`} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="m4 7 6 6 6-6" />

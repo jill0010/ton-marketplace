@@ -9388,5 +9388,1025 @@
     "ja": "現在価格",
     "fr": "Prix actuel",
     "es": "Precio actual"
+  },
+  "Connect Telegram": {
+    "en": "Connect Telegram",
+    "ru": "Подключить Telegram",
+    "ja": "Telegram を接続",
+    "fr": "Connecter Telegram",
+    "es": "Conectar Telegram",
+    "zh": "连接 Telegram",
+    "zh-TW": "連接 Telegram",
+    "ar": "ربط Telegram"
+  },
+  "Connect TON": {
+    "en": "Connect TON",
+    "ru": "Подключить TON",
+    "ja": "TON を接続",
+    "fr": "Connecter TON",
+    "es": "Conectar TON",
+    "zh": "连接 TON",
+    "zh-TW": "連接 TON",
+    "ar": "ربط TON"
+  },
+  "Unavailable": {
+    "en": "Unavailable",
+    "ru": "Недоступно",
+    "ja": "購入不可",
+    "fr": "Indisponible",
+    "es": "No disponible",
+    "zh": "暂不可购买",
+    "zh-TW": "暫不可購買",
+    "ar": "غير متاح"
+  },
+  "Awaiting payment": {
+    "en": "Awaiting payment",
+    "ru": "Ожидает оплаты",
+    "ja": "支払い待ち",
+    "fr": "En attente de paiement",
+    "es": "Pendiente de pago",
+    "zh": "待付款",
+    "zh-TW": "待付款",
+    "ar": "بانتظار الدفع"
+  },
+  "Paid": {
+    "en": "Paid",
+    "ru": "Оплачено",
+    "ja": "支払い済み",
+    "fr": "Payé",
+    "es": "Pagado",
+    "zh": "已付款",
+    "zh-TW": "已付款",
+    "ar": "تم الدفع"
+  },
+  "Delivered": {
+    "en": "Delivered",
+    "ru": "Доставлено",
+    "ja": "引き渡し済み",
+    "fr": "Livré",
+    "es": "Entregado",
+    "zh": "已交付",
+    "zh-TW": "已交付",
+    "ar": "تم التسليم"
+  },
+  "Refunded": {
+    "en": "Refunded",
+    "ru": "Возвращено",
+    "ja": "返金済み",
+    "fr": "Remboursé",
+    "es": "Reembolsado",
+    "zh": "已退款",
+    "zh-TW": "已退款",
+    "ar": "تم رد المبلغ"
+  },
+  "Listing": {
+    "en": "Listing",
+    "ru": "Лот",
+    "ja": "出品",
+    "fr": "Annonce",
+    "es": "Anuncio",
+    "zh": "商品",
+    "zh-TW": "商品",
+    "ar": "العرض"
+  },
+  "Version": {
+    "en": "Version",
+    "ru": "Версия",
+    "ja": "バージョン",
+    "fr": "Version",
+    "es": "Versión",
+    "zh": "版本",
+    "zh-TW": "版本",
+    "ar": "الإصدار"
+  },
+  "Search": {
+    "en": "Search",
+    "ru": "Поиск",
+    "ja": "検索",
+    "fr": "Rechercher",
+    "es": "Buscar",
+    "zh": "搜索",
+    "zh-TW": "搜尋",
+    "ar": "بحث"
+  },
+  "Sort": {
+    "en": "Sort",
+    "ru": "Сортировка",
+    "ja": "並べ替え",
+    "fr": "Trier",
+    "es": "Ordenar",
+    "zh": "排序",
+    "zh-TW": "排序",
+    "ar": "ترتيب"
+  },
+  "Default": {
+    "en": "Default",
+    "ru": "По умолчанию",
+    "ja": "標準",
+    "fr": "Par défaut",
+    "es": "Por defecto",
+    "zh": "默认",
+    "zh-TW": "預設",
+    "ar": "افتراضي"
+  },
+  "Newest": {
+    "en": "Newest",
+    "ru": "Сначала новые",
+    "ja": "新着順",
+    "fr": "Plus récents",
+    "es": "Más recientes",
+    "zh": "最新上架",
+    "zh-TW": "最新上架",
+    "ar": "الأحدث"
+  },
+  "Reference": {
+    "en": "Reference",
+    "ru": "Код операции",
+    "ja": "取引参照番号",
+    "fr": "Référence",
+    "es": "Referencia",
+    "zh": "交易凭证",
+    "zh-TW": "交易憑證",
+    "ar": "مرجع المعاملة"
+  },
+  "Gift": {
+    "en": "Gift",
+    "ru": "Подарок",
+    "ja": "ギフト",
+    "fr": "Cadeau",
+    "es": "Regalo",
+    "zh": "收藏礼物",
+    "zh-TW": "收藏禮物",
+    "ar": "هدية"
+  },
+  "Marketplace": {
+    "en": "Marketplace",
+    "ru": "Маркетплейс",
+    "ja": "マーケット",
+    "fr": "Marché",
+    "es": "Mercado",
+    "zh": "商城",
+    "zh-TW": "商城",
+    "ar": "السوق"
+  },
+  "Telegram Login": {
+    "en": "Telegram Login",
+    "ru": "Вход в Telegram",
+    "ja": "Telegram にログイン",
+    "fr": "Connexion à Telegram",
+    "es": "Inicio de sesión en Telegram",
+    "zh": "登录 Telegram",
+    "zh-TW": "登入 Telegram",
+    "ar": "تسجيل الدخول إلى Telegram"
+  },
+  "Invalid address": {
+    "en": "Invalid address",
+    "ru": "Недействительный адрес",
+    "ja": "無効なアドレス",
+    "fr": "Adresse non valide",
+    "es": "Dirección no válida",
+    "zh": "无效地址",
+    "zh-TW": "無效地址",
+    "ar": "عنوان غير صالح"
+  },
+  "Please retry.": {
+    "en": "Please retry.",
+    "zh": "请重试。",
+    "ru": "Повторите попытку.",
+    "ja": "再試行してください。",
+    "fr": "Veuillez réessayer.",
+    "es": "Vuelve a intentarlo.",
+    "ar": "يرجى إعادة المحاولة.",
+    "zh-TW": "請重試。"
+  },
+  "Close appeals": {
+    "en": "Close appeals",
+    "zh": "关闭申诉",
+    "ru": "Закрыть обращения",
+    "ja": "申し立てを閉じる",
+    "fr": "Fermer les réclamations",
+    "es": "Cerrar reclamaciones",
+    "ar": "إغلاق الاعتراضات",
+    "zh-TW": "關閉申訴"
+  },
+  "Appeal / evidence": {
+    "en": "Appeal / evidence",
+    "zh": "申诉 / 提交证据",
+    "ru": "Обращение / доказательства",
+    "ja": "申し立て・証拠の提出",
+    "fr": "Réclamation / preuves",
+    "es": "Reclamación / pruebas",
+    "ar": "اعتراض / أدلة",
+    "zh-TW": "申訴 / 提交證據"
+  },
+  "Only your own submissions are shown. An appeal does not stop or authorize a payment. Do not include passwords or private keys.": {
+    "en": "Only your own submissions are shown. An appeal does not stop or authorize a payment. Do not include passwords or private keys.",
+    "zh": "仅显示本人提交的证据。申诉不会暂停或授权资金操作，请勿提交密码或私钥。",
+    "ru": "Видны только ваши материалы. Обращение не останавливает и не разрешает платёж. Не указывайте пароли или закрытые ключи.",
+    "ja": "自分の提出内容のみ表示されます。申し立てで支払いが停止・承認されることはありません。パスワードや秘密鍵は含めないでください。",
+    "fr": "Seuls vos envois sont visibles. Une réclamation ne suspend ni n’autorise un paiement. Ne joignez aucun mot de passe ni clé privée.",
+    "es": "Solo se muestran tus envíos. Una reclamación no detiene ni autoriza pagos. No incluyas contraseñas ni claves privadas.",
+    "ar": "تظهر فقط المواد التي أرسلتها. لا يوقف الاعتراض الدفع ولا يأذن به. لا تُدرج كلمات مرور أو مفاتيح خاصة.",
+    "zh-TW": "僅顯示本人提交的證據。申訴不會暫停或授權付款，請勿提交密碼或私鑰。"
+  },
+  "Explain the problem": {
+    "en": "Explain the problem",
+    "zh": "说明问题",
+    "ru": "Опишите проблему",
+    "ja": "問題を説明",
+    "fr": "Décrivez le problème",
+    "es": "Describe el problema",
+    "ar": "اشرح المشكلة",
+    "zh-TW": "說明問題"
+  },
+  "Remove image": {
+    "en": "Remove image",
+    "zh": "删除图片",
+    "ru": "Удалить изображение",
+    "ja": "画像を削除",
+    "fr": "Supprimer l’image",
+    "es": "Eliminar imagen",
+    "ar": "إزالة الصورة",
+    "zh-TW": "刪除圖片"
+  },
+  "Submit appeal": {
+    "en": "Submit appeal",
+    "zh": "提交申诉",
+    "ru": "Отправить обращение",
+    "ja": "申し立てを送信",
+    "fr": "Envoyer la réclamation",
+    "es": "Enviar reclamación",
+    "ar": "إرسال الاعتراض",
+    "zh-TW": "提交申訴"
+  },
+  "Agreement request failed. Refresh and verify.": {
+    "en": "Agreement request failed. Refresh and verify.",
+    "zh": "协商操作失败，请刷新核对。",
+    "ru": "Запрос не выполнен. Обновите и проверьте данные.",
+    "ja": "協議の処理に失敗しました。更新して確認してください。",
+    "fr": "Échec de la demande d’accord. Actualisez et vérifiez.",
+    "es": "Error en la solicitud de acuerdo. Actualiza y verifica.",
+    "ar": "فشل طلب الاتفاق. حدّث الصفحة وتحقق.",
+    "zh-TW": "協商操作失敗，請重新整理並核對。"
+  },
+  "Submit and consent to these exact terms? No payment is authorized.": {
+    "en": "Submit and consent to these exact terms? No payment is authorized.",
+    "zh": "提交并确认同意此方案？不会授权付款。",
+    "ru": "Отправить и принять именно эти условия? Это не разрешает платёж.",
+    "ja": "この条件に同意して送信しますか？支払いは承認されません。",
+    "fr": "Soumettre et accepter ces conditions précises ? Aucun paiement ne sera autorisé.",
+    "es": "¿Enviar y aceptar estas condiciones exactas? No se autoriza ningún pago.",
+    "ar": "هل تريد إرسال هذه الشروط المحددة والموافقة عليها؟ لن يُصرّح بأي دفع.",
+    "zh-TW": "提交並同意這些具體條款？此操作不會授權付款。"
+  },
+  "Confirm this decision? It cannot be changed.": {
+    "en": "Confirm this decision? It cannot be changed.",
+    "zh": "确认此次决定？确认后不可修改。",
+    "ru": "Подтвердить решение? Изменить его будет нельзя.",
+    "ja": "決定を確定しますか？変更はできません。",
+    "fr": "Confirmer cette décision définitive ?",
+    "es": "¿Confirmar esta decisión? No se podrá cambiar.",
+    "ar": "هل تؤكد القرار؟ لا يمكن تغييره.",
+    "zh-TW": "確認此次決定？確認後不可修改。"
+  },
+  "Mutual agreements": {
+    "en": "Mutual agreements",
+    "zh": "双方协商",
+    "ru": "Соглашения сторон",
+    "ja": "当事者間の合意",
+    "fr": "Accords mutuels",
+    "es": "Acuerdos mutuos",
+    "ar": "الاتفاقات المتبادلة",
+    "zh-TW": "雙方協商"
+  },
+  "Extensions preserve buyer cancellation rights. Split proposals are recorded only; legacy escrow cannot execute them.": {
+    "en": "Extensions preserve buyer cancellation rights. Split proposals are recorded only; legacy escrow cannot execute them.",
+    "zh": "延期保留买家取消权。资金分配仅登记协商方案，旧合约不能执行。",
+    "ru": "Продление сохраняет право покупателя на отмену. Раздел средств только фиксируется. Прежний эскроу-контракт не может его исполнить.",
+    "ja": "延長後も購入者のキャンセル権は維持されます。分配案は記録のみで、旧エスクローでは実行できません。",
+    "fr": "Une prolongation préserve le droit d’annulation de l’acheteur. Les propositions de répartition sont uniquement enregistrées. L’ancien séquestre ne peut pas les exécuter.",
+    "es": "La prórroga mantiene el derecho de cancelación del comprador. Las propuestas de reparto solo se registran. El depósito anterior no puede ejecutarlas.",
+    "ar": "يبقى حق المشتري في الإلغاء عند التمديد. تُسجّل مقترحات التقسيم فقط ولا يمكن لعقد الضمان القديم تنفيذها.",
+    "zh-TW": "延期保留買家取消權。資金分配僅登記協商方案，舊託管合約無法執行。"
+  },
+  "Load / refresh": {
+    "en": "Load / refresh",
+    "zh": "读取 / 刷新",
+    "ru": "Загрузить / обновить",
+    "ja": "読み込み・更新",
+    "fr": "Charger / actualiser",
+    "es": "Cargar / actualizar",
+    "ar": "تحميل / تحديث",
+    "zh-TW": "載入 / 重新整理"
+  },
+  "Delivery deadline": {
+    "en": "Delivery deadline",
+    "zh": "交付期限",
+    "ru": "Срок передачи",
+    "ja": "引き渡し期限",
+    "fr": "Date limite de livraison",
+    "es": "Plazo de entrega",
+    "ar": "موعد التسليم",
+    "zh-TW": "交付期限"
+  },
+  "days": {
+    "en": "days",
+    "zh": "天",
+    "ru": "дн.",
+    "ja": "日",
+    "fr": "jours",
+    "es": "días",
+    "ar": "أيام",
+    "zh-TW": "天"
+  },
+  "Principal split (not executable)": {
+    "en": "Principal split (not executable)",
+    "zh": "本金分配（不可执行）",
+    "ru": "Раздел основной суммы (без исполнения)",
+    "ja": "元本の分配（実行不可）",
+    "fr": "Répartition du principal (non exécutable)",
+    "es": "Reparto del principal (no ejecutable)",
+    "ar": "تقسيم أصل المبلغ (غير قابل للتنفيذ)",
+    "zh-TW": "本金分配（不可執行）"
+  },
+  "Buyer consent": {
+    "en": "Buyer consent",
+    "zh": "买家同意",
+    "ru": "Согласие покупателя",
+    "ja": "購入者の同意",
+    "fr": "Accord de l’acheteur",
+    "es": "Consentimiento del comprador",
+    "ar": "موافقة المشتري",
+    "zh-TW": "買家同意"
+  },
+  "Seller consent": {
+    "en": "Seller consent",
+    "zh": "卖家同意",
+    "ru": "Согласие продавца",
+    "ja": "販売者の同意",
+    "fr": "Accord du vendeur",
+    "es": "Consentimiento del vendedor",
+    "ar": "موافقة البائع",
+    "zh-TW": "賣家同意"
+  },
+  "Admin decision": {
+    "en": "Admin decision",
+    "zh": "管理员审核",
+    "ru": "Решение администратора",
+    "ja": "管理者の判断",
+    "fr": "Décision de l’administrateur",
+    "es": "Decisión del administrador",
+    "ar": "قرار المشرف",
+    "zh-TW": "管理員審核"
+  },
+  "Agree": {
+    "en": "Agree",
+    "zh": "同意",
+    "ru": "Согласиться",
+    "ja": "同意",
+    "fr": "Accepter",
+    "es": "Aceptar",
+    "ar": "موافقة",
+    "zh-TW": "同意"
+  },
+  "Reject": {
+    "en": "Reject",
+    "zh": "拒绝",
+    "ru": "Отклонить",
+    "ja": "拒否",
+    "fr": "Refuser",
+    "es": "Rechazar",
+    "ar": "رفض",
+    "zh-TW": "拒絕"
+  },
+  "Extend delivery": {
+    "en": "Extend delivery",
+    "zh": "延长交付",
+    "ru": "Продлить срок передачи",
+    "ja": "引き渡し期限を延長",
+    "fr": "Prolonger la livraison",
+    "es": "Ampliar el plazo de entrega",
+    "ar": "تمديد مهلة التسليم",
+    "zh-TW": "延長交付"
+  },
+  "Propose split (record only)": {
+    "en": "Propose split (record only)",
+    "zh": "协商分配（仅登记）",
+    "ru": "Предложить раздел (только запись)",
+    "ja": "分配案を提示（記録のみ）",
+    "fr": "Proposer une répartition (enregistrement seul)",
+    "es": "Proponer reparto (solo registro)",
+    "ar": "اقتراح تقسيم (تسجيل فقط)",
+    "zh-TW": "協商分配（僅登記）"
+  },
+  "Buyer share of principal (TON)": {
+    "en": "Buyer share of principal (TON)",
+    "zh": "买家本金份额（TON）",
+    "ru": "Доля покупателя в основной сумме (TON)",
+    "ja": "購入者の元本持分（TON）",
+    "fr": "Part du principal de l’acheteur (TON)",
+    "es": "Parte del principal del comprador (TON)",
+    "ar": "حصة المشتري من أصل المبلغ (TON)",
+    "zh-TW": "買家本金份額（TON）"
+  },
+  "Seller share": {
+    "en": "Seller share",
+    "zh": "卖家本金份额",
+    "ru": "Доля продавца",
+    "ja": "販売者の持分",
+    "fr": "Part du vendeur",
+    "es": "Parte del vendedor",
+    "ar": "حصة البائع",
+    "zh-TW": "賣家本金份額"
+  },
+  "Reason": {
+    "en": "Reason",
+    "zh": "协商理由",
+    "ru": "Причина",
+    "ja": "理由",
+    "fr": "Motif",
+    "es": "Motivo",
+    "ar": "السبب",
+    "zh-TW": "協商理由"
+  },
+  "Submit and agree": {
+    "en": "Submit and agree",
+    "zh": "提交并同意",
+    "ru": "Отправить и принять",
+    "ja": "同意して送信",
+    "fr": "Soumettre et accepter",
+    "es": "Enviar y aceptar",
+    "ar": "إرسال وموافقة",
+    "zh-TW": "提交並同意"
+  },
+  "Connect and verify your TON mainnet wallet to list eligible Telegram collectibles.": {
+    "en": "Connect and verify your TON mainnet wallet to list eligible Telegram collectibles.",
+    "zh": "连接并验证 TON 主网钱包，发布符合条件的 Telegram 官方收藏品。",
+    "ru": "Подключите и подтвердите кошелёк основной сети TON для размещения подходящих коллекционных активов Telegram.",
+    "ja": "対象の Telegram コレクティブルを出品するには TON メインネットのウォレットを接続し、認証してください。",
+    "fr": "Connectez et vérifiez votre portefeuille du réseau principal TON pour proposer des objets de collection Telegram éligibles.",
+    "es": "Conecta y verifica tu cartera de la red principal de TON para publicar coleccionables de Telegram aptos.",
+    "ar": "اربط محفظة شبكة TON الرئيسية وتحقق منها لعرض مقتنيات Telegram المؤهلة.",
+    "zh-TW": "連接並驗證 TON 主網錢包，刊登符合條件的 Telegram 收藏品。"
+  },
+  "Reconnect and Verify Wallet": {
+    "en": "Reconnect and Verify Wallet",
+    "zh": "重新连接并验证钱包",
+    "ru": "Переподключить и подтвердить кошелёк",
+    "ja": "再接続してウォレットを認証",
+    "fr": "Reconnecter et vérifier le portefeuille",
+    "es": "Reconectar y verificar la cartera",
+    "ar": "إعادة ربط المحفظة والتحقق منها",
+    "zh-TW": "重新連接並驗證錢包"
+  },
+  "Only TON mainnet wallets with successful server-side proof verification can publish.": {
+    "en": "Only TON mainnet wallets with successful server-side proof verification can publish.",
+    "zh": "只有通过服务器签名验证的 TON 主网钱包才能发布商品。",
+    "ru": "Размещение доступно только кошелькам основной сети TON с подтверждённым на сервере доказательством владения.",
+    "ja": "出品できるのはサーバーで証明の検証に成功した TON メインネットのウォレットのみです。",
+    "fr": "Seuls les portefeuilles du réseau principal TON dont la preuve est validée par le serveur peuvent publier.",
+    "es": "Solo pueden publicar las carteras de la red principal de TON cuya prueba se haya verificado en el servidor.",
+    "ar": "النشر متاح فقط لمحافظ شبكة TON الرئيسية التي تحقق الخادم من إثباتها بنجاح.",
+    "zh-TW": "只有通過伺服器證明驗證的 TON 主網錢包才能刊登商品。"
+  },
+  "This wallet contains more NFTs than the current retrieval limit. The list may be incomplete.": {
+    "en": "This wallet contains more NFTs than the current retrieval limit. The list may be incomplete.",
+    "zh": "当前钱包 NFT 数量超过本次读取上限，显示的收藏品列表可能不完整。",
+    "ru": "Число NFT в кошельке превышает текущий лимит загрузки. Список может быть неполным.",
+    "ja": "ウォレット内の NFT が取得上限を超えているため、一覧にすべて表示されないことがあります。",
+    "fr": "Ce portefeuille contient plus de NFT que la limite de chargement actuelle. La liste peut être incomplète.",
+    "es": "La cantidad de NFT supera el límite actual de consulta. La lista puede estar incompleta.",
+    "ar": "يتجاوز عدد أصول NFT في المحفظة حد الاسترجاع الحالي. قد تكون القائمة غير مكتملة.",
+    "zh-TW": "目前錢包的 NFT 數量超過本次讀取上限，清單可能不完整。"
+  },
+  "No Telegram collectibles were found in this wallet.": {
+    "en": "No Telegram collectibles were found in this wallet.",
+    "zh": "该钱包未找到 Telegram 收藏品。",
+    "ru": "В кошельке нет коллекционных активов Telegram.",
+    "ja": "このウォレットに Telegram コレクティブルは見つかりませんでした。",
+    "fr": "Aucun objet de collection Telegram trouvé dans ce portefeuille.",
+    "es": "No se encontraron coleccionables de Telegram en esta cartera.",
+    "ar": "لم يُعثر على مقتنيات Telegram في هذه المحفظة.",
+    "zh-TW": "此錢包中未找到 Telegram 收藏品。"
+  },
+  "Describe your collectible...": {
+    "en": "Describe your collectible...",
+    "zh": "填写商品介绍...",
+    "ru": "Опишите коллекционный актив…",
+    "ja": "コレクティブルの説明を入力…",
+    "fr": "Décrivez votre objet de collection…",
+    "es": "Describe tu coleccionable…",
+    "ar": "صِف مقتناك…",
+    "zh-TW": "填寫商品介紹…"
+  },
+  "Confirm the required wallet requests. Your NFT will be publicly listed at the specified TON price after on-chain confirmation.": {
+    "en": "Confirm the required wallet requests. Your NFT will be publicly listed at the specified TON price after on-chain confirmation.",
+    "zh": "请确认必要的钱包授权。链上确认后，NFT 将按你填写的 TON 售价公开上架。",
+    "ru": "Подтвердите необходимые запросы кошелька. После подтверждения в блокчейне NFT будет публично выставлен по указанной цене в TON.",
+    "ja": "必要なウォレットのリクエストを確認してください。オンチェーンでの確定後、NFT は指定した TON 価格で公開出品されます。",
+    "fr": "Confirmez les demandes nécessaires du portefeuille. Après confirmation sur la chaîne, votre NFT sera publié au prix indiqué en TON.",
+    "es": "Confirma las solicitudes necesarias en la cartera. Tras la confirmación en cadena, tu NFT se publicará al precio especificado en TON.",
+    "ar": "أكّد طلبات المحفظة المطلوبة. بعد التأكيد على السلسلة سيُعرض أصل NFT علنًا بالسعر المحدد بعملة TON.",
+    "zh-TW": "請確認必要的錢包請求。鏈上確認後，NFT 將以指定的 TON 價格公開刊登。"
+  },
+  "Only approved official Telegram collectible collections may be listed.": {
+    "en": "Only approved official Telegram collectible collections may be listed.",
+    "zh": "仅允许已授权的官方 Telegram 收藏品集合上架。",
+    "ru": "Разрешены только одобренные официальные коллекции Telegram.",
+    "ja": "承認された Telegram 公式コレクションのみ出品できます。",
+    "fr": "Seules les collections officielles Telegram approuvées peuvent être proposées.",
+    "es": "Solo se pueden publicar colecciones oficiales aprobadas de Telegram.",
+    "ar": "لا يُسمح إلا بعرض مقتنيات من مجموعات Telegram الرسمية المعتمدة.",
+    "zh-TW": "僅允許獲准的 Telegram 官方收藏品系列上架。"
+  },
+  "Unable to save or read contact settings. Verify your wallet and retry.": {
+    "en": "Unable to save or read contact settings. Verify your wallet and retry.",
+    "zh": "无法保存或读取联系方式，请验证钱包后重试。",
+    "ru": "Не удалось сохранить или прочитать настройки связи. Подтвердите кошелёк и повторите.",
+    "ja": "連絡先設定を保存または取得できません。ウォレットを認証して再試行してください。",
+    "fr": "Impossible de lire ou d’enregistrer les préférences de contact. Vérifiez votre portefeuille et réessayez.",
+    "es": "No se pudo guardar o leer la configuración de contacto. Verifica la cartera y vuelve a intentarlo.",
+    "ar": "تعذّر حفظ إعدادات التواصل أو قراءتها. تحقق من محفظتك وأعد المحاولة.",
+    "zh-TW": "無法儲存或讀取聯絡設定。請驗證錢包後重試。"
+  },
+  "Contact preference saved. Paid unlock is not yet released.": {
+    "en": "Contact preference saved. Paid unlock is not yet released.",
+    "zh": "联系方式设置已保存，付费解锁尚未开放。",
+    "ru": "Настройки сохранены. Платный доступ пока недоступен.",
+    "ja": "連絡設定を保存しました。有料の開示はまだ利用できません。",
+    "fr": "Préférences enregistrées. Le déblocage payant est indisponible pour le moment.",
+    "es": "Preferencias guardadas. El desbloqueo de pago aún no está disponible.",
+    "ar": "حُفظت إعدادات التواصل. الفتح المدفوع غير متاح بعد.",
+    "zh-TW": "聯絡設定已儲存。付費解鎖尚未開放。"
+  },
+  "Negotiate price": {
+    "en": "Negotiate price",
+    "zh": "商议价格",
+    "ru": "Обсудить цену",
+    "ja": "価格交渉",
+    "fr": "Négocier le prix",
+    "es": "Negociar el precio",
+    "ar": "التفاوض على السعر",
+    "zh-TW": "商議價格"
+  },
+  "Manage private contact": {
+    "en": "Manage private contact",
+    "zh": "管理私有联系方式",
+    "ru": "Настроить личные контакты",
+    "ja": "非公開の連絡先を管理",
+    "fr": "Gérer le contact privé",
+    "es": "Gestionar contacto privado",
+    "ar": "إدارة معلومات التواصل الخاصة",
+    "zh-TW": "管理私人聯絡方式"
+  },
+  "Contact stays private. Future 1 TON unlock fee belongs to the platform. No guarantee of a reply or sale.": {
+    "en": "Contact stays private. Future 1 TON unlock fee belongs to the platform. No guarantee of a reply or sale.",
+    "zh": "联系方式私有保存。未来解锁费用 1 TON 归平台所有，不保证回复或成交。",
+    "ru": "Контакт остаётся скрытым. Будущая плата за доступ в размере 1 TON поступит платформе. Ответ и сделка не гарантированы.",
+    "ja": "連絡先は非公開です。今後の開示手数料 1 TON はプラットフォームに帰属します。返信や成約の保証はありません。",
+    "fr": "Le contact reste privé. Les futurs frais de déblocage de 1 TON reviendront à la plateforme. Aucune réponse ni vente garantie.",
+    "es": "El contacto es privado. La futura tarifa de desbloqueo de 1 TON será para la plataforma. No se garantizan respuestas ni ventas.",
+    "ar": "تبقى معلومات التواصل خاصة. ستؤول رسوم الفتح البالغة 1 TON للمنصة. لا ضمان للرد أو البيع.",
+    "zh-TW": "聯絡方式保持私密。日後解鎖費 1 TON 歸平台所有。不保證回覆或成交。"
+  },
+  "Save": {
+    "en": "Save",
+    "zh": "保存",
+    "ru": "Сохранить",
+    "ja": "保存",
+    "fr": "Enregistrer",
+    "es": "Guardar",
+    "ar": "حفظ",
+    "zh-TW": "儲存"
+  },
+  "Negotiation request unavailable. Do not pay again if you have already confirmed a payment.": {
+    "en": "Negotiation request unavailable. Do not pay again if you have already confirmed a payment.",
+    "zh": "商议服务暂不可用，若已确认支付请勿重复付款。",
+    "ru": "Переговоры недоступны. Если вы уже подтвердили платёж, не платите повторно.",
+    "ja": "交渉機能は利用できません。支払いを承認済みの場合は再度支払わないでください。",
+    "fr": "Négociation indisponible. Ne payez pas à nouveau si vous avez déjà confirmé un paiement.",
+    "es": "Negociación no disponible. Si ya confirmaste el pago, no vuelvas a pagar.",
+    "ar": "التفاوض غير متاح. إذا أكّدت الدفع فلا تدفع مجددًا.",
+    "zh-TW": "商議服務暫不可用。若已確認付款，請勿重複付款。"
+  },
+  "Check payment status after wallet confirmation. Do not pay again.": {
+    "en": "Check payment status after wallet confirmation. Do not pay again.",
+    "zh": "钱包确认后请查询到账状态，不要重复支付。",
+    "ru": "После подтверждения в кошельке проверьте статус платежа. Не платите повторно.",
+    "ja": "ウォレットで承認後、支払い状況を確認してください。再度支払わないでください。",
+    "fr": "Vérifiez le paiement après confirmation dans le portefeuille. Ne payez pas à nouveau.",
+    "es": "Comprueba el estado tras confirmar en la cartera. No vuelvas a pagar.",
+    "ar": "تحقق من حالة الدفع بعد التأكيد في المحفظة. لا تدفع مجددًا.",
+    "zh-TW": "錢包確認後請查詢付款狀態。請勿重複付款。"
+  },
+  "Contact seller": {
+    "en": "Contact seller",
+    "zh": "联系卖家",
+    "ru": "Связаться с продавцом",
+    "ja": "出品者に連絡",
+    "fr": "Contacter le vendeur",
+    "es": "Contactar al vendedor",
+    "ar": "التواصل مع البائع",
+    "zh-TW": "聯絡賣家"
+  },
+  "Keep NFT payments on the marketplace.": {
+    "en": "Keep NFT payments on the marketplace.",
+    "zh": "请通过商城完成 NFT 交易。",
+    "ru": "Платите за NFT только на площадке.",
+    "ja": "NFT の支払いはマーケット内で行ってください。",
+    "fr": "Effectuez vos paiements NFT sur le marché.",
+    "es": "Realiza los pagos de NFT en el mercado.",
+    "ar": "سدّد مدفوعات NFT داخل السوق.",
+    "zh-TW": "請透過商城完成 NFT 付款。"
+  },
+  "Unlock the seller’s consented Telegram contact. This is a platform fee, not a purchase, and does not guarantee a reply or discount. Contact is the version consented to when the order was prepared.": {
+    "en": "Unlock the seller’s consented Telegram contact. This is a platform fee, not a purchase, and does not guarantee a reply or discount. Contact is the version consented to when the order was prepared.",
+    "zh": "解锁卖家授权的 Telegram 联系方式。费用归平台，不是购买款，不保证回复或降价。联系方式以订单创建时的授权版本为准。",
+    "ru": "Откройте контакт Telegram с согласия продавца. Это комиссия площадки, а не покупка. Ответ и скидка не гарантированы. Доступна версия контакта, согласованная при подготовке заказа.",
+    "ja": "出品者が同意した Telegram 連絡先を開示します。料金はプラットフォームの手数料で、商品代金ではありません。返信や値引きの保証はありません。連絡先は注文準備時に同意された内容です。",
+    "fr": "Débloquez le contact Telegram autorisé par le vendeur lors de la préparation de la commande. Ces frais de plateforme ne constituent pas un achat et ne garantissent ni réponse ni remise.",
+    "es": "Desbloquea el contacto de Telegram autorizado por el vendedor al preparar el pedido. Es una tarifa de plataforma, no una compra. No garantiza respuesta ni descuento.",
+    "ar": "افتح وسيلة التواصل عبر Telegram التي وافق عليها البائع عند إعداد الطلب. هذه رسوم للمنصة وليست عملية شراء، ولا تضمن الرد أو الخصم.",
+    "zh-TW": "解鎖賣家同意提供的 Telegram 聯絡方式。此為平台費用，不構成購買，不保證回覆或折扣。聯絡方式以準備訂單時獲授權的版本為準。"
+  },
+  "Pay 1 TON": {
+    "en": "Pay 1 TON",
+    "zh": "支付 1 TON",
+    "ru": "Оплатить 1 TON",
+    "ja": "1 TON 支払う",
+    "fr": "Payer 1 TON",
+    "es": "Pagar 1 TON",
+    "ar": "دفع 1 TON",
+    "zh-TW": "支付 1 TON"
+  },
+  "Verify wallet": {
+    "en": "Verify wallet",
+    "zh": "验证钱包",
+    "ru": "Подтвердить кошелёк",
+    "ja": "ウォレットを認証",
+    "fr": "Vérifier le portefeuille",
+    "es": "Verificar cartera",
+    "ar": "التحقق من المحفظة",
+    "zh-TW": "驗證錢包"
+  },
+  "Existing order awaiting verification or review. Do not pay again.": {
+    "en": "Existing order awaiting verification or review. Do not pay again.",
+    "zh": "已有订单等待核验或人工处理，请勿重复付款。",
+    "ru": "Заказ ожидает проверки. Не платите повторно.",
+    "ja": "既存の注文は確認または審査待ちです。再度支払わないでください。",
+    "fr": "Commande en attente de vérification ou d’examen. Ne payez pas à nouveau.",
+    "es": "Pedido pendiente de verificación o revisión. No vuelvas a pagar.",
+    "ar": "يوجد طلب بانتظار التحقق أو المراجعة. لا تدفع مجددًا.",
+    "zh-TW": "已有訂單等待核驗或審核。請勿重複付款。"
+  },
+  "Payment submitted · Awaiting verification": {
+    "en": "Payment submitted · Awaiting verification",
+    "zh": "已提交付款 · 等待链上核实",
+    "ru": "Платёж отправлен · Ожидает проверки",
+    "ja": "支払い送信済み・検証待ち",
+    "fr": "Paiement soumis · En attente de vérification",
+    "es": "Pago enviado · Pendiente de verificación",
+    "ar": "أُرسل الدفع · بانتظار التحقق",
+    "zh-TW": "已提交付款 · 等待核驗"
+  },
+  "Payment detected · Awaiting review": {
+    "en": "Payment detected · Awaiting review",
+    "zh": "已检测付款 · 等待审核",
+    "ru": "Платёж обнаружен · Ожидает рассмотрения",
+    "ja": "支払い検出済み・審査待ち",
+    "fr": "Paiement détecté · En attente d’examen",
+    "es": "Pago detectado · Pendiente de revisión",
+    "ar": "رُصد الدفع · بانتظار المراجعة",
+    "zh-TW": "已偵測付款 · 等待審核"
+  },
+  "Processing": {
+    "en": "Processing",
+    "zh": "处理中",
+    "ru": "В обработке",
+    "ja": "処理中",
+    "fr": "En cours",
+    "es": "En proceso",
+    "ar": "قيد المعالجة",
+    "zh-TW": "處理中"
+  },
+  "Requires support": {
+    "en": "Requires support",
+    "zh": "需要联系客服",
+    "ru": "Нужна поддержка",
+    "ja": "サポートへの連絡が必要",
+    "fr": "Assistance requise",
+    "es": "Requiere asistencia",
+    "ar": "يتطلب الدعم",
+    "zh-TW": "需要聯絡客服"
+  },
+  "Refund requested": {
+    "en": "Refund requested",
+    "zh": "退款审核中",
+    "ru": "Запрошен возврат",
+    "ja": "返金申請済み",
+    "fr": "Remboursement demandé",
+    "es": "Reembolso solicitado",
+    "ar": "طُلب استرداد المبلغ",
+    "zh-TW": "退款申請中"
+  },
+  "Refund approved": {
+    "en": "Refund approved",
+    "zh": "等待人工退款",
+    "ru": "Возврат одобрен",
+    "ja": "返金承認済み",
+    "fr": "Remboursement approuvé",
+    "es": "Reembolso aprobado",
+    "ar": "تمت الموافقة على الاسترداد",
+    "zh-TW": "退款已核准"
+  },
+  "Manual refund recorded": {
+    "en": "Manual refund recorded",
+    "zh": "已记录人工退款",
+    "ru": "Ручной возврат зарегистрирован",
+    "ja": "手動返金を記録済み",
+    "fr": "Remboursement manuel enregistré",
+    "es": "Reembolso manual registrado",
+    "ar": "سُجّل الاسترداد اليدوي",
+    "zh-TW": "已記錄人工退款"
+  },
+  "Latest sync": {
+    "en": "Latest sync",
+    "zh": "最近同步",
+    "ru": "Последняя синхронизация",
+    "ja": "最終同期",
+    "fr": "Dernière synchronisation",
+    "es": "Última sincronización",
+    "ar": "آخر مزامنة",
+    "zh-TW": "最近同步"
+  },
+  "Payment unverified": {
+    "en": "Payment unverified",
+    "zh": "付款未核验",
+    "ru": "Платёж не проверен",
+    "ja": "支払い未検証",
+    "fr": "Paiement non vérifié",
+    "es": "Pago sin verificar",
+    "ar": "الدفع غير موثّق",
+    "zh-TW": "付款未核驗"
+  },
+  "Payment rejected": {
+    "en": "Payment rejected",
+    "zh": "付款已拒绝",
+    "ru": "Платёж отклонён",
+    "ja": "支払い拒否",
+    "fr": "Paiement refusé",
+    "es": "Pago rechazado",
+    "ar": "رُفض الدفع",
+    "zh-TW": "付款已拒絕"
+  },
+  "Payment under manual review": {
+    "en": "Payment under manual review",
+    "zh": "付款待人工复核",
+    "ru": "Ручная проверка платежа",
+    "ja": "支払いを手動確認中",
+    "fr": "Paiement en examen manuel",
+    "es": "Pago en revisión manual",
+    "ar": "الدفع قيد المراجعة اليدوية",
+    "zh-TW": "付款待人工複核"
+  },
+  "Sync complete": {
+    "en": "Sync complete",
+    "zh": "同步完成",
+    "ru": "Синхронизация завершена",
+    "ja": "同期完了",
+    "fr": "Synchronisation terminée",
+    "es": "Sincronización completada",
+    "ar": "اكتملت المزامنة",
+    "zh-TW": "同步完成"
+  },
+  "Mainnet quote ready for product #{id}. Total: {total} nanotons. Recheck the details before authorizing payment.": {
+    "en": "Mainnet quote ready for product #{id}. Total: {total} nanotons. Recheck the details before authorizing payment.",
+    "zh": "主网报价已准备，商品 #{id}，总额 {total} nanotons。请核对后再确认付款。",
+    "zh-TW": "主網報價已就緒，商品 #{id}，總額 {total} nanotons。請核對後再確認付款。",
+    "ru": "Котировка основной сети для товара №{id} готова. Итого {total} nanotons. Проверьте данные перед подтверждением оплаты.",
+    "ja": "商品 #{id} のメインネット見積もりは合計 {total} nanotons です。支払い承認前に内容を再確認してください。",
+    "fr": "Devis du réseau principal pour l’article nº {id}. Total de {total} nanotons. Vérifiez les détails avant d’autoriser le paiement.",
+    "es": "Cotización de la red principal para el producto n.º {id}. Total de {total} nanotons. Revisa los detalles antes de autorizar el pago.",
+    "ar": "عرض الشبكة الرئيسية للمنتج رقم {id} جاهز. الإجمالي {total} nanotons. راجع التفاصيل قبل الموافقة على الدفع."
+  },
+  "Preview only. Product #{id}, total {total} nanotons (price {price} + reserve {reserve}). Payment remains disabled.": {
+    "en": "Preview only. Product #{id}, total {total} nanotons (price {price} + reserve {reserve}). Payment remains disabled.",
+    "zh": "仅预览。商品 #{id}，总额 {total} nanotons（售价 {price} + 预留金 {reserve}）。付款保持禁用。",
+    "zh-TW": "僅預覽。商品 #{id}，總額 {total} nanotons（售價 {price} + 預留金 {reserve}）。付款仍停用。",
+    "ru": "Только предпросмотр. Товар №{id}, итого {total} nanotons (цена {price} + резерв {reserve}). Оплата отключена.",
+    "ja": "プレビュー専用。商品 #{id}、合計 {total} nanotons（価格 {price} ＋予備金 {reserve}）。支払いは無効です。",
+    "fr": "Aperçu uniquement. Article nº {id}, total de {total} nanotons (prix {price} + réserve {reserve}). Paiement désactivé.",
+    "es": "Solo vista previa. Producto n.º {id}, total de {total} nanotons (precio {price} + reserva {reserve}). Pago desactivado.",
+    "ar": "للمعاينة فقط. المنتج رقم {id}، الإجمالي {total} nanotons (السعر {price} + الاحتياطي {reserve}). الدفع معطّل."
+  },
+  "NFT delivery {delivery} · reserve {reserve} · settlement {settlement}.": {
+    "en": "NFT delivery {delivery} · reserve {reserve} · settlement {settlement}.",
+    "zh": "NFT 交付 {delivery} · 预留金 {reserve} · 结算 {settlement}。",
+    "zh-TW": "NFT 交付 {delivery} · 預留金 {reserve} · 結算 {settlement}。",
+    "ru": "Передача NFT {delivery} · резерв {reserve} · расчёт {settlement}.",
+    "ja": "NFT 引き渡し {delivery}・予備金 {reserve}・決済 {settlement}。",
+    "fr": "Livraison du NFT {delivery} · réserve {reserve} · règlement {settlement}.",
+    "es": "Entrega del NFT {delivery} · reserva {reserve} · liquidación {settlement}.",
+    "ar": "تسليم NFT ‏{delivery} · الاحتياطي {reserve} · التسوية {settlement}."
+  },
+  "Read-only server index, not a fresh finality proof.": {
+    "en": "Read-only server index, not a fresh finality proof.",
+    "zh": "以上为只读服务器记录，不是实时最终性证明。",
+    "zh-TW": "以上為唯讀伺服器記錄，並非即時最終性證明。",
+    "ru": "Индекс сервера доступен только для чтения и не подтверждает текущую финальность.",
+    "ja": "サーバーの読み取り専用記録であり、最新の確定証明ではありません。",
+    "fr": "Index du serveur en lecture seule, sans preuve récente de finalité.",
+    "es": "Índice de servidor de solo lectura, sin prueba reciente de finalidad.",
+    "ar": "سجل خادم للقراءة فقط، وليس إثباتًا حديثًا للنهائية."
+  },
+  "Mainnet order #{id}, listing status {status}, reserve status {reserve}.": {
+    "en": "Mainnet order #{id}, listing status {status}, reserve status {reserve}.",
+    "zh": "主网订单 #{id}，商品状态码 {status}，链上预留金状态码 {reserve}。",
+    "zh-TW": "主網訂單 #{id}，商品狀態碼 {status}，鏈上預留金狀態碼 {reserve}。",
+    "ru": "Заказ основной сети №{id}, статус лота {status}, статус резерва {reserve}.",
+    "ja": "メインネット注文 #{id}、出品状態 {status}、予備金状態 {reserve}。",
+    "fr": "Commande du réseau principal nº {id}, état de l’annonce {status}, état de la réserve {reserve}.",
+    "es": "Pedido de red principal n.º {id}, estado del anuncio {status}, estado de la reserva {reserve}.",
+    "ar": "طلب الشبكة الرئيسية رقم {id}، حالة العرض {status}، حالة الاحتياطي {reserve}."
+  },
+  "My Store": {
+    "en": "My Store",
+    "zh": "我的店铺",
+    "zh-TW": "我的店鋪",
+    "ru": "Мой магазин",
+    "ar": "متجري",
+    "ja": "マイストア",
+    "fr": "Ma boutique",
+    "es": "Mi tienda"
+  },
+  "My Orders": {
+    "en": "My Orders",
+    "zh": "我的订单",
+    "zh-TW": "我的訂單",
+    "ru": "Мои заказы",
+    "ar": "طلباتي",
+    "ja": "注文履歴",
+    "fr": "Mes commandes",
+    "es": "Mis pedidos"
+  },
+  "My Offers": {
+    "en": "My Offers",
+    "zh": "我的议价",
+    "zh-TW": "我的議價",
+    "ru": "Мои предложения",
+    "ar": "عروض التفاوض",
+    "ja": "価格交渉",
+    "fr": "Mes offres",
+    "es": "Mis ofertas"
+  },
+  "My Subscriptions": {
+    "en": "My Subscriptions",
+    "zh": "我的订阅",
+    "zh-TW": "我的訂閱",
+    "ru": "Мои подписки",
+    "ar": "اشتراكاتي",
+    "ja": "購読中の項目",
+    "fr": "Mes abonnements",
+    "es": "Mis suscripciones"
+  },
+  "Open Mini App": {
+    "en": "Open Mini App",
+    "zh": "打开小程序",
+    "zh-TW": "開啟迷你應用程式",
+    "ru": "Открыть мини-приложение",
+    "ar": "فتح التطبيق المصغر",
+    "ja": "ミニアプリを開く",
+    "fr": "Ouvrir la mini-app",
+    "es": "Abrir miniaplicación"
+  },
+  "Log Out": {
+    "en": "Log Out",
+    "zh": "退出登录",
+    "zh-TW": "登出",
+    "ru": "Выйти",
+    "ar": "تسجيل الخروج",
+    "ja": "ログアウト",
+    "fr": "Se déconnecter",
+    "es": "Cerrar sesión"
+  },
+  "Account invitation rewards": {
+    "en": "Invite & Earn",
+    "zh": "邀请赚收益",
+    "zh-TW": "邀請賺收益",
+    "ru": "Приглашай и зарабатывай",
+    "ar": "ادعُ واكسب",
+    "ja": "招待して報酬を獲得",
+    "fr": "Inviter et gagner",
+    "es": "Invita y gana"
+  },
+  "Account support": {
+    "en": "Support",
+    "zh": "联系客服",
+    "zh-TW": "聯絡客服",
+    "ru": "Поддержка",
+    "ar": "التواصل مع الدعم",
+    "ja": "サポートに連絡",
+    "fr": "Contacter le support",
+    "es": "Contactar con soporte"
+  },
+  "My Account": {
+    "en": "My Account",
+    "zh": "我的账户",
+    "zh-TW": "我的帳戶",
+    "ru": "Мой аккаунт",
+    "ar": "حسابي",
+    "ja": "マイアカウント",
+    "fr": "Mon compte",
+    "es": "Mi cuenta"
+  },
+  "Creating order…": {
+    "en": "Creating order…",
+    "zh": "创建订单中…",
+    "zh-TW": "建立訂單中…",
+    "ru": "Создаём заказ…",
+    "ja": "注文作成中…",
+    "fr": "Création de la commande…",
+    "es": "Creando pedido…",
+    "ar": "جارٍ إنشاء الطلب…"
+  },
+  "Order number": {
+    "en": "Order number",
+    "zh": "订单号",
+    "zh-TW": "訂單號",
+    "ru": "Номер заказа",
+    "ja": "注文番号",
+    "fr": "Nº de commande",
+    "es": "Número de pedido",
+    "ar": "رقم الطلب"
+  },
+  "Amount due": {
+    "en": "Amount due",
+    "zh": "应付金额",
+    "zh-TW": "應付金額",
+    "ru": "К оплате",
+    "ja": "お支払い額",
+    "fr": "Montant dû",
+    "es": "Importe a pagar",
+    "ar": "المبلغ المستحق"
+  },
+  "Payment address": {
+    "en": "Payment address",
+    "zh": "收款地址",
+    "zh-TW": "收款地址",
+    "ru": "Адрес для оплаты",
+    "ja": "支払先アドレス",
+    "fr": "Adresse de paiement",
+    "es": "Dirección de pago",
+    "ar": "عنوان الدفع"
+  },
+  "Verify payment": {
+    "en": "Verify payment",
+    "zh": "核实付款",
+    "zh-TW": "確認付款",
+    "ru": "Проверить оплату",
+    "ja": "支払いを確認",
+    "fr": "Vérifier le paiement",
+    "es": "Verificar pago",
+    "ar": "تحقق من الدفع"
+  },
+  "Pay with TON Connect": {
+    "en": "Pay with TON Connect",
+    "zh": "使用 TON Connect 付款",
+    "zh-TW": "使用 TON Connect 付款",
+    "ru": "Оплатить через TON Connect",
+    "ja": "TON Connect で支払う",
+    "fr": "Payer avec TON Connect",
+    "es": "Pagar con TON Connect",
+    "ar": "الدفع باستخدام TON Connect"
+  },
+  "Payment confirmed · awaiting delivery": {
+    "en": "Payment confirmed · awaiting delivery",
+    "zh": "已确认收款 · 等待交付",
+    "zh-TW": "已確認收款 · 等待交付",
+    "ru": "Оплачено · Ожидание передачи",
+    "ja": "支払い確認済み · 引き渡し待ち",
+    "fr": "Paiement confirmé · Livraison en attente",
+    "es": "Pago confirmado · Entrega pendiente",
+    "ar": "تم تأكيد الدفع · بانتظار التسليم"
+  },
+  "Pay with the verified wallet and keep the order number in the comment. Expires": {
+    "en": "Pay with the verified wallet and keep the order number in the comment. Expires",
+    "zh": "请使用已验证的钱包付款，在备注中保留订单号。有效期至",
+    "zh-TW": "請使用已驗證的錢包付款，在備註中保留訂單號。有效期至",
+    "ru": "Платите из подтверждённого кошелька. Сохраните номер заказа в комментарии. Срок до",
+    "ja": "認証済みウォレットで支払い、コメントに注文番号を残してください。有効期限",
+    "fr": "Payez depuis le portefeuille vérifié et conservez le numéro de commande en commentaire. Expiration",
+    "es": "Paga con la cartera verificada y conserva el número de pedido en el comentario. Vence",
+    "ar": "ادفع من المحفظة التي تم التحقق منها وأبقِ رقم الطلب في التعليق. تنتهي المهلة في"
+  },
+  "Opening bid": {
+    "en": "Opening bid",
+    "zh": "起拍价",
+    "zh-TW": "起拍價",
+    "ru": "Стартовая цена",
+    "ja": "開始価格",
+    "fr": "Mise à prix",
+    "es": "Puja inicial",
+    "ar": "سعر البدء"
   }
 }

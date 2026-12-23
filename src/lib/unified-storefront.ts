@@ -7,6 +7,16 @@ import { PRODUCT_TYPE_LABELS, PRODUCT_TYPE_LABELS_ZH } from "../types/product.ts
 
 export const kinds = ["username","phone_number","gift","channel","group","bot"] as const
 export type Kind = typeof kinds[number]
+export function kindLabel(kind:Kind,t:(en:string,zh:string)=>string){
+  switch(kind){
+    case "username":return t("Collectible Username","收藏用户名")
+    case "phone_number":return t("Collectible Number","收藏号码")
+    case "gift":return t("Collectible Gift","收藏礼物")
+    case "channel":return t("Public channel","公开频道")
+    case "group":return t("Public group","公开群组")
+    case "bot":return "Bot"
+  }
+}
 export function label(kind: Kind, zh: boolean) {
   const labels = zh ? PRODUCT_TYPE_LABELS_ZH : PRODUCT_TYPE_LABELS
   return { ...labels, phone_number: labels.number, channel: zh ? "频道" : "Channel",

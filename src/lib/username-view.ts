@@ -1,7 +1,10 @@
+import type {GiftProduct,GiftView} from "./gift-view.ts"
 import {remainingSeconds,validEnd} from "./market-time.ts"
 import {auctionTerms,auctionTon,nextAuctionBid} from "../../supabase/functions/_shared/nft-auction-terms.ts"
 
-export type RecordLine={at:number;party:string;amount:bigint|null}
+export type RecordLine={at:number;party:string}&(
+  {amount:bigint;event?:never}|{amount:null;event?:"mint"|"transfer"}
+)
 export type USDQuote={micros:bigint;observedAt:number;validUntil:number}
 export type AuctionTerms={opening:string;highest:string;minimumStep:string;stepBps:number;buyNow?:string|null}
 type BidLine=RecordLine & {amount:bigint}
@@ -10,9 +13,22 @@ export type CollectibleState=
   | {kind:"auction";terms:AuctionTerms;end:number;bids:readonly BidLine[]}
   | {kind:"sold";trade:BidLine;bids?:readonly BidLine[]}
 export type Action="buy"|"bid"|"offer"|"contact"|"share"|"watch"|"rules"|"address"
+// Off-chain fields are provided by a matched detail response. A listing, quote
+// or member count is never evidence of ownership or a completed transaction.
+export type PeerDetail={
+  kind:"channel"|"group"|"bot";memberCount?:number
+  ownership:"verified"|"pending"|"stale"|"unknown"
+  status:"sale"|"sold"|"unlisted"|"held";plainShare:boolean
+}
+// Never substitute seller-controlled titles or descriptions for a missing handle.
+export function publicPeerHandle(kind:string,username?:string){
+  if(kind!=="channel"&&kind!=="group"&&kind!=="bot")return null
+  return username&&/^[A-Za-z0-9_]{1,32}$/.test(username)?"@"+username:"—"
+}
 export type CollectibleView={
+  peer?:PeerDetail
   productId:string;version:number;now:number;state:CollectibleState
-  verified:boolean;history:readonly RecordLine[];usd?:USDQuote
+  product?:GiftProduct;gift?:GiftView;verified:boolean;history:readonly RecordLine[];usd?:USDQuote
   permissions:{trade:boolean;offer:boolean;contact:boolean;share:boolean;watch:boolean}
   watching:boolean;act:(action:Action,value?:string)=>void
 }
@@ -61,4 +77,11 @@ export function usernameActions(view:Pick<CollectibleView,"state"|"verified"|"no
   return {...(buyNow!==null?{buyNow}:{}),primary:open&&p.trade&&!bidBlocked?(s.kind==="auction"?"bid":"buy"):null,
     auxiliary,watch:p.watch,remaining:valid?remainingSeconds(end,now):0,
     expired:s.kind!=="sold"&&!valid} as const
+}
+
+// Exact conversion for rendering only. Never use a display amount to authorize payment.
+export function displayNano(value:string|null):bigint|null{
+  if(!value||!/^\d{1,19}(?:\.\d{1,9})?$/.test(value))return null
+  const [whole,fraction=""]=value.split(".")
+  return BigInt(whole+fraction.padEnd(9,"0"))
 }

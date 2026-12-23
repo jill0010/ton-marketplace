@@ -1,5 +1,7 @@
 import {useEffect,useRef,useState} from "react";
-import {Link,useLocation} from "react-router-dom";
+import type {ReactNode} from "react"
+import {accountKeys,WalletNavigation,type MenuItem} from "./WalletNavigation"
+import {Link,useLocation,useNavigate} from "react-router-dom";
 import {anonymousSupabase} from "../lib/supabase";
 import {telegramIdentityAction,notifyTelegramIdentityChanged,readExistingTelegramIdentity,telegramIdentityChanged,beginTelegramAuthorization,markTelegramPopup,telegramPopupChannel,failureCode,type Identity} from "../lib/telegram-login";
 import {useLanguage} from "../lib/useLanguage";
@@ -13,7 +15,8 @@ function TelegramAvatar({identity}:{identity:Identity}){
  if(!safe)try{const u=new URL(source);safe=u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&((/^cdn[0-9]*\.(?:telesco\.pe|telegram-cdn\.org)$/.test(u.hostname)&&u.pathname.startsWith("/file/"))||(u.hostname==="t.me"&&/^\/i\/userpic\/[0-9]{1,4}\/[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp)$/i.test(u.pathname)&&!u.search))&&!u.hash&&source.length<=2048}catch{/* no photo */}
  return <span className="telegram-account-avatar" aria-hidden="true">{safe&&!failed?<img src={source} alt="" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/>:<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><circle cx="12" cy="8" r="4"/><path d="M4 22v-2a8 8 0 0 1 16 0v2Z"/></svg>}</span>;
 }
-export function ConnectTelegramButton(){
+export function ConnectTelegramButton({inline=false,children}:{inline?:boolean;children?:ReactNode}={}){
+ const navigate=useNavigate();
  const {t}=useLanguage();
  const {pathname}=useLocation();
  const [identity,setIdentity]=useState<Identity|null>(null),[open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
@@ -52,7 +55,7 @@ export function ConnectTelegramButton(){
  },[pathname]);
  useEffect(()=>{if(!identity){setOpen(false);return}recentAuthorization.current=null;const ms=Date.parse(identity.expires_at)-Date.now();const timer=window.setTimeout(()=>{++generation.current;setIdentity(null)},Math.max(0,ms));return()=>window.clearTimeout(timer)},[identity]);
  useEffect(()=>{setOpen(false);setError("")},[pathname]);
- useEffect(()=>{if(!open)return;const outside=(e:PointerEvent)=>{if(e.target instanceof Node&&!root.current?.contains(e.target))setOpen(false)};const key=(e:KeyboardEvent)=>{if(e.key==="Escape")setOpen(false)};document.addEventListener("pointerdown",outside);document.addEventListener("keydown",key);return()=>{document.removeEventListener("pointerdown",outside);document.removeEventListener("keydown",key)}},[open]);
+ useEffect(()=>{if(!open)return;const outside=(e:Event)=>{if(e.target instanceof Node&&!root.current?.contains(e.target))setOpen(false)};const key=(e:KeyboardEvent)=>{if(e.key==="Escape")setOpen(false)};document.addEventListener("focusin",outside);document.addEventListener("pointerdown",outside);document.addEventListener("keydown",key);return()=>{document.removeEventListener("focusin",outside);document.removeEventListener("pointerdown",outside);document.removeEventListener("keydown",key)}},[open]);
  useEffect(()=>{if(identity||busy||!error)return;const outside=(e:PointerEvent)=>{if(e.target instanceof Node&&!root.current?.contains(e.target))setError("")};const key=(e:KeyboardEvent)=>{if(e.key==="Escape")setError("")};document.addEventListener("pointerdown",outside);document.addEventListener("keydown",key);return()=>{document.removeEventListener("pointerdown",outside);document.removeEventListener("keydown",key)}},[identity,busy,error]);
  function connect(){
   if(busy||popupCleanup.current)return;
@@ -155,22 +158,38 @@ export function ConnectTelegramButton(){
   catch{setError(t("Logout not confirmed. Retry.","退出登录未确认，请重试。"))}
   finally{setBusy(false)}
  }
- if(!identity)return <div className="relative" ref={root}>
-  <button type="button" aria-busy={busy} aria-disabled={busy} className={telegramConnect} onClick={connect} translate="no"><TelegramConnectIcon/><span>Connect Telegram</span></button>
+ function choose(item:MenuItem){
+  if(item.action==="logout"){void logout();return}
+  if(item.path){setOpen(false);navigate(item.path)}
+ }
+ const label=identity?.display_name?.trim()||(identity?.username?"@"+identity.username:"Telegram")
+ const connectButton=<div className="account-anchor" ref={identity?undefined:root}>
+  <button type="button" aria-busy={busy} aria-disabled={busy} className={telegramConnect} onClick={connect} translate="no"><TelegramConnectIcon/><span>{t("Connect Telegram","连接 Telegram")}</span></button>
   {!busy&&error&&<div className="absolute end-0 z-50 mt-2 w-64 max-w-[calc(100vw-2rem)] space-y-2 rounded-lg border border-white/10 bg-[#2d3948] p-3 text-sm" role="status">
    <p className="text-amber-200">{error}</p><Link to="/telegram-login" className="text-sky-300">{t("Open login page","打开备用登录页面")}</Link>
   </div>}
  </div>;
- const label=identity.display_name?.trim()||(identity.username?"@"+identity.username:"Telegram");
- return <div className="relative" ref={root}>
-  <button type="button" className={telegramConnect+" telegram-account-trigger"} aria-expanded={open} aria-controls="telegram-account-menu" onClick={()=>{setError("");setOpen(v=>!v)}}>
+ const alert=error&&<p role="alert" className="px-3 py-2 text-xs text-red-200">{error}</p>
+ if(inline)return <>
+  <div data-account="telegram">
+   <h2 className="account-section-title">Telegram</h2>
+   {!identity&&connectButton}
+   <WalletNavigation telegram inline guest={!identity} loggingOut={busy&&!!identity} onChoose={choose}/>
+  </div>
+  {children}
+  {identity&&<div className="telegram-account-bar">
+    <TelegramAvatar key={identity.telegram_id} identity={identity}/>
+    <div><bdi dir="auto" translate="no">{label}</bdi><small>{t("Telegram account","Telegram 账号")}</small></div>
+    <button type="button" data-entry="logout" disabled={busy} onClick={()=>void logout()}>{t("Log Out","退出登录")}</button>
+    {alert}
+  </div>}
+ </>
+ if(!identity)return connectButton
+ return <div className="account-anchor" ref={root} onKeyDown={e=>accountKeys(e,setOpen)}>
+  <button type="button" className={telegramConnect+" telegram-account-trigger"} aria-expanded={open} aria-haspopup="menu" aria-controls={open?"telegram-account-menu":undefined} onClick={()=>{setError("");setOpen(v=>!v)}}>
    <TelegramAvatar key={identity.telegram_id} identity={identity}/><bdi className="telegram-account-label" title={label} translate="no">{label}</bdi><svg viewBox="0 0 20 20" className={`h-4 w-4 shrink-0 fill-none stroke-current transition-transform ${open?"rotate-180":""}`} aria-hidden="true" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m4 7 6 6 6-6"/></svg>
   </button>
-  {open&&<div id="telegram-account-menu" className="absolute end-0 z-50 mt-2 w-56 max-w-[calc(100vw-2rem)] rounded-lg border border-white/10 bg-[#2d3948] p-1.5 shadow-xl">
-   <Link to="/offchain" onClick={()=>setOpen(false)} className="block rounded px-3 py-3 text-sm text-white hover:bg-white/10">{t("My Usernames","我的用户名")}</Link>
-   <Link to="/telegram-login" onClick={()=>setOpen(false)} className="block rounded px-3 py-3 text-sm text-white hover:bg-white/10">{t("Telegram profile","Telegram 个人资料")}</Link>
-   <button type="button" disabled={busy} onClick={()=>void logout()} className="w-full rounded px-3 py-3 text-left text-sm text-white hover:bg-white/10 disabled:opacity-60">{t("Log out of Telegram","退出 Telegram 登录")}</button>
-   {error&&<p role="alert" className="px-3 py-2 text-xs text-red-200">{error}</p>}
-  </div>}
- </div>;
+  {open&&<WalletNavigation telegram loggingOut={busy} onChoose={choose}/>}
+  {open&&alert}
+ </div>
 }

@@ -1,5 +1,23 @@
 # V4 consolidated development — collaboration guidance
 
+## 永久开发原则 · 先核查再复用（2026-12-23）
+
+每项开发先只读核对 main、当前候选分支、任务基线、计划及现有组件，记录对照版本。按「已有功能、需要复用、实际缺失、需要新增」归类。开发新功能前必须逐项回答：
+
+1. 原有系统是否已经具备这个功能或者已制定相应计划？
+2. 如果具备，为什么不能直接复用？
+3. 如果确实不能复用，有什么可以验证的证据？
+
+可复用时直接复用，只补有证据的缺口。回答不清楚就不得重建。未经业主确认，展示兼容问题不得扩大为新系统开发、业务放行条件或额外交易限制。既有能力、展示调整、新增接入及实际执行授权必须分别记录。
+
+
+### W08 商城展示与验收边界
+
+- 以业主确认的 R8 双端详情作为统一母版。适配前先核对正式路由与离线预览的组件调用和数据来源，分开记录排版、接入、权限及真实业务验收。没有可信来源时不补造身份、确权、统计、交易历史、参考价或挂牌截止时间。
+- 公开频道、群组和 Bot 仅用实际用户名标识，不展示卖家可编辑的名称、头像、简介。保留解析、审核资料及原有交易限制。
+- 礼物沿用已有商品图、同件可信海报与 GiftDetailMedia。新增真实素材接入独立 HOLD，不影响既有交易规则。隔离测试礼物、模拟账号与订单不得进入正式目录、素材、构建入口或真实验收。禁止用其他礼物或 Premium 动画替代缺失素材。
+- 菜单归属不授予权限。后续账户、店铺和推广功能优先核查稳定账户归属与官网、Bot、小程序的共用数据，身份恢复和绑定规则须另行确认。
+
 At the start of every task or resumed conversation, read [docs/operations/DEVELOPMENT_STATUS.md](docs/operations/DEVELOPMENT_STATUS.md), [docs/operations/DEVELOPMENT_HANDOFF.md](docs/operations/DEVELOPMENT_HANDOFF.md), and the corresponding GitHub Issue with its latest comments. Re-read live candidate/PR/CI refs; never use a prior chat as the sole development record. The current branch is an integration candidate, not a production release. The existing S01–S10 and security gates remain authoritative alongside user-confirmed requirements.
 
 - Identify the assigned role A (integration/backend), B (customer frontend/Mini App), or C (admin/Bots). Owner decision 2026-12-22: only A is active; B/C are reserved, not separate active GitHub identities. Ordinary isolated candidate PRs use A's explicitly labeled substantive developer self-review, exact HEAD, full 19/19 mandatory CI, no material issue/conflict/unresolved discussion, current base and explicit owner final approval, followed by candidate CI. Never represent self-review as independent approval; independently required security/signing reviews and all actual GitHub/execution gates remain unchanged. Ask the owner if a role or task is unclear.

@@ -1,3 +1,4 @@
+import {kindLabel} from "../lib/unified-storefront"
 import { useEffect, useMemo, useState } from "react"
 import { Link } from "react-router-dom"
 import { supabase } from "../lib/supabase"
@@ -33,21 +34,6 @@ function formatNano(nano: string | number | null) {
   } catch {
     return "—"
   }
-}
-
-function typeLabel(type: CatalogListing["item_type"], language: string) {
-  const labels = {
-    username: language === "zh" ? "用户名" : "Username",
-    phone_number: language === "zh" ? "匿名号码" : "Anonymous number",
-    gift: language === "zh" ? "收藏礼物" : "Collectible gift",
-  }
-  return labels[type]
-}
-
-function sourceLabel(source: CatalogListing["source"], language: string) {
-  return source === "getgems"
-    ? "Getgems"
-    : language === "zh" ? "Fragment" : "Fragment"
 }
 
 export function FragmentCatalogPage() {
@@ -93,10 +79,8 @@ export function FragmentCatalogPage() {
       setSyncMessage(String(data.message ?? data.error))
     } else {
       const counts = data?.categories ?? {}
-      setSyncMessage(t(
-        `Sync complete: ${counts.username ?? 0} usernames, ${counts.phone_number ?? 0} numbers, ${counts.gift ?? 0} gifts.`,
-        `同步完成：用户名 ${counts.username ?? 0} 条、匿名号码 ${counts.phone_number ?? 0} 条、礼物 ${counts.gift ?? 0} 条。`
-      ))
+      setSyncMessage([t("Sync complete","同步完成"),t("Usernames","用户名")+" "+(counts.username??0),
+        t("Numbers","匿名号码")+" "+(counts.phone_number??0),t("Gifts","礼物")+" "+(counts.gift??0)].join(" · "))
       await loadListings()
     }
     setSyncing(false)
@@ -195,7 +179,7 @@ export function FragmentCatalogPage() {
         </div>
         <p className="text-xs text-zinc-500">
           {lastSync
-            ? t(`Latest sync: ${new Date(lastSync).toLocaleString()}`, `最近同步：${new Date(lastSync).toLocaleString()}`)
+            ? t("Latest sync","最近同步")+" · "+new Date(lastSync).toLocaleString(language)
             : t("No successful catalogue sync yet", "尚无成功的商品同步记录")}
         </p>
       </div>
@@ -231,11 +215,11 @@ export function FragmentCatalogPage() {
                   {t("For sale", "出售中")}
                 </span>
                 <span className="absolute right-3 top-3 rounded-full bg-black/70 px-3 py-1 text-xs text-white">
-                  {sourceLabel(item.source, language)}
+                  {item.source==="getgems"?"Getgems":"Fragment"}
                 </span>
               </div>
               <div className="space-y-2 p-4">
-                <p className="text-xs text-zinc-500">{typeLabel(item.item_type, language)}</p>
+                <p className="text-xs text-zinc-500">{kindLabel(item.item_type,t)}</p>
                 <h2 className="truncate font-semibold text-white">{item.title}</h2>
                 <p className="flex items-center gap-1.5 text-lg font-semibold text-emerald-300">
                   <GramTokenMark className="h-5 w-5" />

@@ -4,7 +4,15 @@ import {MarketCountdown,MarketCounter,useDeadlineNow} from "../components/Market
 import {validEnd} from "../lib/market-time"
 import {clockFor} from "../lib/market-clock"
 import {useEffect,useMemo,useRef,useState} from "react"
-import {Link,useParams} from "react-router-dom"
+import {AuctionPanel,NameFields,Price} from "../components/UsernameDetail"
+import {DetailCategories} from "../components/MarketCategories"
+import {OffchainMarketFrame} from "../components/OffchainMarketFrame"
+import {BackArrow} from "../components/BackArrow"
+import {useMarketPhone} from "../hooks/useMarketPhone"
+import {formatTelegramNumber} from "../lib/formatTelegramNumber"
+import {normalizeListingUsername} from "../lib/username-listing-link"
+import {usernameCopy} from "../lib/username-copy"
+import {Link,useNavigate,useParams} from "react-router-dom"
 import {Address} from "@ton/core"
 import {useTonWallet} from "@tonconnect/ui-react"
 import {useVerifiedTonWallet} from "../hooks/useVerifiedTonWallet"
@@ -78,6 +86,8 @@ export function AuctionCountdown({row,detail=false}:{row:AuctionRow;detail?:bool
  return detail?<MarketCounter end={end}/>:<MarketCountdown end={end} badge={row.asset_type==="gift"}/>
 }
 export function AuctionPage(){
+ const phone=useMarketPhone(),go=useNavigate()
+ const {language}=useLanguage(),copy=usernameCopy(language)
  const {t}=useLanguage(),{id}=useParams(),[rows,setRows]=useState<AuctionRow[]>([]),[busy,setBusy]=useState(true),[error,setError]=useState(false),[amount,setAmount]=useState(""),[preview,setPreview]=useState<"bid"|"buy"|null>(null)
  const [history,setHistory]=useState<PublicBid[]>([]),[kind,setKind]=useState("all"),[filter,setFilter]=useState("live"),[page,setPage]=useState(0),[more,setMore]=useState(false)
  const wallet=useTonWallet(),{isWalletVerified,connectAndVerifyWallet}=useVerifiedTonWallet()
@@ -101,19 +111,68 @@ export function AuctionPage(){
  const currentQuote=quote!==null&&quote.wallet===verifiedWallet&&quote.data.auction_ref===id&&quote.data.observed_at===row?.observed_at&&quote.data.expires_at>clock&&quote.requestedAmount===amount&&eligible?quote.data:null
  async function toggleSubscription(){if(!id||!verifiedWallet||actionBusy||!subscriptionReady)return;setActionBusy(true);setActionError("");try{const r=await auctionRequest({action:"set-subscription",id,wallet:verifiedWallet,enabled:!subscribed});if(r.wallet!==verifiedWallet||typeof r.subscribed!=="boolean")throw Error("Mismatch");setSubscription({id,wallet:verifiedWallet,enabled:r.subscribed})}catch{setActionError(rememberCopy("Unable to update watchlist.","无法更新关注列表。"))}finally{setActionBusy(false)}}
  async function reviewBid(kind:"bid"|"buy"){if(!id||!verifiedWallet||actionBusy||!eligible||row.ends_at!==null&&row.ends_at<=clockFor().read())return;setActionBusy(true);setActionError("");setQuote(null);setPreview(null);try{const r=await auctionRequest({action:"bid-preview",id,wallet:verifiedWallet,kind,amount});if(r.wallet!==verifiedWallet||r.quote?.preview_only!==true||r.quote.auction_ref!==id||r.quote.kind!==kind)throw Error("Mismatch");setQuote({wallet:verifiedWallet,data:r.quote,requestedAmount:amount});setPreview(kind)}catch{setActionError(rememberCopy("Bid unavailable or changed. Refresh and try again.","出价已变化或暂不可用，请刷新后重试。"))}finally{setActionBusy(false)}}
+ if(row){
+  const gift=row.asset_type==="gift",number=row.asset_type==="phone_number"
+  const handle=number?formatTelegramNumber(row.title):row.title.replace(/^@/,"")
+  const username=row.asset_type==="username"&&normalizeListingUsername(handle)
+  const live=["waiting_bid","active"].includes(row.state)
+  const high=BigInt(row.highest_nano??row.opening_nano)
+  const step=row.highest_nano===null?BigInt(row.minimum_step_nano):minimum-high
+  const title=username?handle+".t.me":number?handle:row.title
+  return <>
+   {(gift||number||row.asset_type==="username")&&<DetailCategories category={gift?"gift":number?"number":"username"}/>}
+   <article data-asset={row.asset_type} className="ud-wrap">
+    <OffchainMarketFrame variant="collectible" mobile={phone}
+     goBack={()=>window.history.state?.idx>0?go(-1):go("/")} backText={copy("back")}
+     title={title} status={<span className="ud-tag" data-state={live?"auction":"expired"}>
+       {live?copy("auction"):businessLabel("auction",row.state,t)}</span>}
+     subscribe={row.network_global_id===-239&&["waiting_bid","active"].includes(row.state)&&<AssetWatchLink id={row.id} source="auction"/>}
+     giftMedia={gift&&<div className="ud-art"><div className="h-full">{copy("missing")}</div></div>}
+     fields={<>
+      {gift?(["owner","model","backdrop","symbol","issued"] as const).map(key=>
+        <div key={key}><dt>{copy(key)}</dt><dd>—</dd></div>):
+       number||username?<NameFields handle={handle} number={number}/>:null}
+      <div><dt>{copy("ownership")}</dt><dd>{copy("unknown")}</dd></div>
+     </>}
+     price={<AuctionPanel high={high} step={step} minimum={minimum} percent={row.step_bps/100}
+      opening={row.highest_nano===null}
+      rules={<>{t("Bid step","最低加价")} {row.step_bps/100}% / {auctionTon(row.minimum_step_nano)} GRAM · {t("Fee","手续费")} {row.fee_bps/100}%</>}/>}
+     countdown={live&&<AuctionCountdown row={row} detail/>}
+     actions={<div className="ud-actions gap-2 text-sm">
+      <p className="text-amber-200">{t("Auction preview. Payments are not available yet.","拍卖预览，付款尚未开放。")}</p>
+      {own&&<p className="text-amber-200">{t("Sellers cannot bid on their own auction.","卖家不可参与自己的拍卖。")}</p>}
+   <label className="block space-y-2">{t("Your bid (GRAM)","你的出价 (GRAM)")}<input className={input} inputMode="decimal" value={amount} onChange={e=>{setAmount(e.target.value);setPreview(null);setQuote(null)}}/></label>
+   <div className="flex flex-wrap gap-3"><button className="ud-primary flex-1" disabled={!bidValid||!verifiedWallet||actionBusy} onClick={()=>void reviewBid("bid")}>{t("Preview bid","预览出价")}</button>{row.buy_now_nano&&<button className="ud-primary flex-1" disabled={!eligible||!verifiedWallet||actionBusy} onClick={()=>void reviewBid("buy")}>{t("Preview buy now","预览一口价")} · {auctionTon(row.buy_now_nano)} GRAM</button>}</div>
+   {preview&&!currentQuote&&<p className="text-amber-200">{t("Preview expired or changed. Request a new preview.","预览已过期或发生变化，请重新获取。")}</p>}{preview&&currentQuote&&<div className="rounded-xl border border-white/10 p-4 text-sm space-y-2"><p>{t("Bid amount","出价金额")}: {auctionTon(currentQuote.principal_nano)} GRAM</p><p>{t("Refundable reserve","可退预留金")}: 0.2 GRAM</p><p>{t("Total before wallet network fees","不含钱包网络费合计")}: {auctionTon(currentQuote.total_nano)} GRAM</p><button className="ud-primary flex-1" disabled>{t("Payment not released","付款尚未开放")}</button></div>}
+</div>}
+     auxiliary={<div className="mt-3 text-center text-sm">{verifiedWallet?<button className="rounded-lg border border-sky-500/50 px-3 py-2 text-sky-300 disabled:opacity-40" disabled={actionBusy||!subscriptionReady||(!subscribed&&!["active","waiting_bid"].includes(row.state))} onClick={()=>void toggleSubscription()}>{subscribed?t("Remove from watchlist","取消关注"):t("Add to watchlist","关注拍卖")}</button>:<button className="text-sky-300" onClick={()=>void connectAndVerifyWallet(true)}>{t("Connect and verify wallet","连接并验证钱包")}</button>}{actionError&&<p role="alert" className="text-amber-200">{renderStoredCopy(actionError,t)}</p>}</div>}
+     history={<>
+      <section className="ud-history"><h2>{copy("bids")}</h2>
+       {history.length===0?<div className="ud-no-trades">{t("No verified bids yet.","暂无已核验竞价。")}</div>:
+        <div><table><tbody>{history.map(b=><tr key={b.bid_id}>
+         <td><Price amount={BigInt(b.principal_nano)}/></td>
+         <td>{new Date(b.accepted_at*1000).toLocaleString(language)}</td>
+         <td><bdi dir="ltr">#{b.bid_id}</bdi></td>
+        </tr>)}</tbody></table></div>}
+      </section>
+      <section className="ud-history"><h2>{copy("history")}</h2>
+       {ownership.length===0?<div className="ud-no-trades">{t("No verified ownership events yet.","暂无已核验所有权事件。")}</div>:
+        <div><table><tbody>{ownership.map(o=><tr key={o.transaction_hash}>
+         <td>{o.kind==="custody"?t("Auction custody","拍卖托管"):o.kind==="delivery"?t("NFT delivered","NFT 已交付"):t("Returned to seller","退回卖家")}</td>
+         <td>{new Date(o.occurred_at*1000).toLocaleString(language)}</td>
+         <td className="break-all"><bdi dir="ltr">{o.transaction_hash}</bdi></td>
+        </tr>)}</tbody></table></div>}
+      </section>
+     </>}/>
+   </article>
+  </>
+ }
  return <div className="mx-auto max-w-5xl space-y-5 text-white">
-  <Link to="/" className="text-sm text-sky-400">{t("Back","返回")}</Link>
-  <div className="flex flex-wrap items-center gap-3"><h1 className="text-3xl font-semibold">{row?.title??t("Top Auctions","热门拍卖")}</h1>{row?.network_global_id===-239&&["waiting_bid","active"].includes(row.state)&&<AssetWatchLink id={row.id} source="auction"/>}</div>
+  <Link to="/" className="ud-back"><BackArrow/>{t("Back","返回")}</Link>
+  <div className="flex flex-wrap items-center gap-3"><h1 className="text-3xl font-semibold">{t("Top Auctions","热门拍卖")}</h1></div>
   <p className="text-sm text-amber-200">{t("Auction preview. Payments are not available yet.","拍卖预览，付款尚未开放。")}</p>
   {busy?<p>{t("Loading…","加载中…")}</p>:error?<p role="alert">{t("Auction service unavailable.","拍卖服务暂不可用。")}</p>:id&&!row?<p>{t("Auction not found.","未找到拍卖。")}</p>:!id&&!rows.length?<p>{t("No published auctions yet.","暂无已公开拍卖。")}</p>:null}
   {!id&&<div className="flex flex-wrap gap-2"><select value={kind} onChange={e=>{setKind(e.target.value);setPage(0)}} className={input+" !w-auto"}>{auctionKinds.map(k=><option key={k} value={k}>{auctionKindLabel(k,t)}</option>)}</select><select value={filter} onChange={e=>{setFilter(e.target.value);setPage(0)}} className={input+" !w-auto"}><option value="all">{t("All","全部")}</option><option value="live">{t("On Auction","拍卖中")}</option><option value="sold">{t("Sold","已成交")}</option></select><button disabled={page===0||busy} onClick={()=>setPage(p=>p-1)}>{t("Previous","上一页")}</button><button disabled={!more||busy} onClick={()=>setPage(p=>p+1)}>{t("Next","下一页")}</button></div>}
   {!id&&<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{rows.map(r=><Link key={r.id} to={"/auction/"+r.id} className={panel+" space-y-2"}><h2 className="break-all font-semibold">{r.title}</h2><p className="text-sky-300">{auctionTon(r.highest_nano??r.opening_nano)} GRAM</p><p className="text-sm text-zinc-400"><AuctionCountdown row={r}/></p></Link>)}</div>}
-  {row&&<section className={panel+" space-y-4"}>{verifiedWallet?<button className="rounded-lg border border-sky-500/50 px-3 py-2 text-sky-300 disabled:opacity-40" disabled={actionBusy||!subscriptionReady||(!subscribed&&!["active","waiting_bid"].includes(row.state))} onClick={()=>void toggleSubscription()}>{subscribed?t("Remove from watchlist","取消关注"):t("Add to watchlist","关注拍卖")}</button>:<button className="text-sky-300" onClick={()=>void connectAndVerifyWallet(true)}>{t("Connect and verify wallet","连接并验证钱包")}</button>}{actionError&&<p role="alert" className="text-amber-200">{renderStoredCopy(actionError,t)}</p>}<div className="text-zinc-400"><AuctionCountdown row={row} detail/></div><p>{t("Current bid / opening bid","当前价 / 起拍价")}: {auctionTon(row.highest_nano??row.opening_nano)} GRAM</p><p>{t("Minimum next bid","最低下次出价")}: {auctionTon(minimum)} GRAM</p><p>{t("Bid step","最低加价")}: {row.step_bps/100}% / {auctionTon(row.minimum_step_nano)} GRAM · {t("Fee","手续费")}: {row.fee_bps/100}%</p>{own&&<p className="text-amber-200">{t("Sellers cannot bid on their own auction.","卖家不可参与自己的拍卖。")}</p>}
-   <label className="block space-y-2">{t("Your bid (GRAM)","你的出价 (GRAM)")}<input className={input} inputMode="decimal" value={amount} onChange={e=>{setAmount(e.target.value);setPreview(null);setQuote(null)}}/></label>
-   <div className="flex flex-wrap gap-3"><button className={primary} disabled={!bidValid||!verifiedWallet||actionBusy} onClick={()=>void reviewBid("bid")}>{t("Preview bid","预览出价")}</button>{row.buy_now_nano&&<button className={primary} disabled={!eligible||!verifiedWallet||actionBusy} onClick={()=>void reviewBid("buy")}>{t("Preview buy now","预览一口价")} · {auctionTon(row.buy_now_nano)} GRAM</button>}</div>
-   {preview&&!currentQuote&&<p className="text-amber-200">{t("Preview expired or changed. Request a new preview.","预览已过期或发生变化，请重新获取。")}</p>}{preview&&currentQuote&&<div className="rounded-xl border border-white/10 p-4 text-sm space-y-2"><p>{t("Bid amount","出价金额")}: {auctionTon(currentQuote.principal_nano)} GRAM</p><p>{t("Refundable reserve","可退预留金")}: 0.2 GRAM</p><p>{t("Total before wallet network fees","不含钱包网络费合计")}: {auctionTon(currentQuote.total_nano)} GRAM</p><button className={primary} disabled>{t("Payment not released","付款尚未开放")}</button></div>}
-  </section>}
- {row&&<section className={panel+" space-y-3"}><h2 className="text-xl font-semibold">{t("Bid History","竞价历史")}</h2>{history.length===0?<p className="text-zinc-400">{t("No verified bids yet.","暂无已核验竞价。")}</p>:history.map(b=><div key={b.bid_id} className="flex flex-wrap justify-between gap-2 border-t border-white/10 pt-2"><span>#{b.bid_id} · {auctionTon(b.principal_nano)} GRAM</span><span className="text-sm text-zinc-400">{new Date(b.accepted_at*1000).toLocaleString()}</span></div>)}</section>}
- {row&&<section className={panel+" space-y-3"}><h2 className="text-xl font-semibold">{t("Ownership History","所有权历史")}</h2>{ownership.length===0?<p className="text-zinc-400">{t("No verified ownership events yet.","暂无已核验所有权事件。")}</p>:ownership.map(o=><div key={o.transaction_hash} className="border-t border-white/10 pt-2 text-sm"><p>{o.kind==="custody"?t("Auction custody","拍卖托管"):o.kind==="delivery"?t("NFT delivered","NFT 已交付"):t("Returned to seller","退回卖家")} · {new Date(o.occurred_at*1000).toLocaleString()}</p><p className="break-all text-zinc-400">{o.transaction_hash}</p></div>)}</section>}
  </div>
 }

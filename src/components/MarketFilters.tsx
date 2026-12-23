@@ -16,11 +16,73 @@ export function useMarketTitle(category:MarketCategory,status:MarketFilters["sta
   if(status==="hot")return t(en,zh)
   return status==="auction"?t("On auction","拍卖中"):status==="sold"?t("Sold","已售出"):t("For sale","出售中")
 }
+// Only the mobile triggers may abbreviate. Menu options, title and accessible
+// names keep their complete text, and the selected keys remain unchanged.
+const shortLabels={
+  en:{hot:"Hot",recommended:"Sort",high:"Price ↓",low:"Price ↑",recent:"Newest",ending:"Ending",auction:"Auction"},
+  ru:{hot:"Топ",recommended:"Порядок",high:"Цена ↓",low:"Цена ↑",recent:"Новые",ending:"Истекают",auction:"Аукцион"},
+  ja:{hot:"人気",recommended:"ソート",high:"価格 ↓",low:"価格 ↑",ending:"終了間近",auction:"競売中"},
+  fr:{hot:"Top",recommended:"Trier",high:"Prix ↓",low:"Prix ↑",recent:"Récents",ending:"Fin proche",auction:"Enchères"},
+  es:{hot:"Top",recommended:"Orden",high:"Precio ↓",low:"Precio ↑",recent:"Recientes",ending:"Finalizan",auction:"Subasta"},
+  ar:{hot:"الرائجة",recommended:"ترتيب",high:"السعر ↓",low:"السعر ↑",recent:"الأحدث",ending:"تنتهي قريبًا",include:"يشمل 4",exclude:"بدون 4"},
+  zh:{high:"价格 ↓",low:"价格 ↑"},"zh-TW":{high:"價格 ↓",low:"價格 ↑"}
+} satisfies Record<Language,Partial<Record<MarketFilters[keyof MarketFilters],string>>>
+
+export function FilterCaption({full,short}:{full:string;short?:string}){
+  return short&&short!==full?<span className="mf-caption">
+    <span>{full}</span><span aria-hidden="true">{short}</span>
+  </span>:<span>{full}</span>
+}
+
+// Measure only the active mobile toolbar. The same digit selector can be
+// placed by search without maintaining a second filter state.
+export function usePhoneFilterFit(category:"number"|"offchain"|null,filters:MarketFilters){
+  const root=useRef<HTMLDivElement>(null)
+  const {t}=useLanguage()
+  const [separate,setSeparate]=useState(false)
+  useLayoutEffect(()=>{
+    const home=root.current
+    if(!category||!home)return
+    const row=home.querySelector<HTMLElement>(category==="number"?".number-tools":".asset-toolbar")
+    const bar=row?.querySelector<HTMLElement>(".market-filters")
+    if(!row||!bar)return
+    const fit=()=>{
+      const available=row.clientWidth
+      if(!available)return
+      const controls=Array.from(home.querySelectorAll<HTMLElement>(".number-tools h2,.asset-toolbar [role=group] button,.market-filters [data-filter]"))
+      const fits=(mode:string,omitDigits=false)=>{
+        home.dataset.toolFit=mode
+        const items=omitDigits?controls.filter(el=>el.dataset.filter!=="digits"):controls
+        const gap=parseFloat(getComputedStyle(bar).columnGap)
+        const width=items.reduce((n,el)=>n+el.getBoundingClientRect().width,0)
+        return width+gap*(items.length-2)+parseFloat(getComputedStyle(row).columnGap)<=available-.5
+      }
+      const modes=["regular","slim","dense","brief","tight"]
+      const fullRow=modes.some(mode=>fits(mode))
+      const split=category==="number"&&!fullRow
+      if(!fullRow&&!(split&&modes.some(mode=>fits(mode,true))))home.dataset.toolFit="wrap"
+      setSeparate(split)
+    }
+    fit()
+    let width=row.clientWidth
+    const observer=new ResizeObserver(()=>{
+      if(row.clientWidth===width)return
+      width=row.clientWidth
+      fit()
+    })
+    observer.observe(row)
+    document.fonts.addEventListener("loadingdone",fit)
+    return ()=>{observer.disconnect();document.fonts.removeEventListener("loadingdone",fit);delete home.dataset.toolFit}
+  },[category,filters,t,separate])
+  return {root,split:category==="number"&&separate}
+}
+
 type Field=keyof MarketFilters
-export function MarketFilterBar({category,value,onChange}:{
+export function MarketFilterBar({category,value,onChange,part,mobile}:{
+  part?:"digits"|"pair";mobile?:boolean
   category:MarketCategory;value:MarketFilters;onChange:(next:MarketFilters)=>void
 }){
-  const {t}=useLanguage()
+  const {t,language}=useLanguage()
   const labels={
     hot:useMarketTitle(category,"hot"),auction:t("On auction","拍卖中"),sold:t("Sold","已售出"),sale:t("For sale","出售中"),
     recommended:t("Sort by","排序"),high:t("Price high to low","价格从高到低"),
@@ -29,8 +91,9 @@ export function MarketFilterBar({category,value,onChange}:{
   }
   const desc={digits:t("Number filter","号码筛选"),status:t("Listing status","商品状态"),sort:t("Sort by","排序")}
   const options={digits:["include","exclude"],status:statuses,sort:sorts} as const
-  const fields:Field[]=category==="number"?["digits","status","sort"]:["status","sort"]
-  return <ChoiceBar fields={fields} value={value} labels={labels} desc={desc} options={options}
+  const fields:Field[]=part==="digits"?["digits"]:category==="number"&&part!=="pair"?["digits","status","sort"]:["status","sort"]
+  const brief=category==="number"&&language==="en"?{...shortLabels.en,hot:labels.hot,recommended:labels.recommended}:shortLabels[language]
+  return <ChoiceBar brief={mobile?brief:undefined} fields={fields} value={value} labels={labels} desc={desc} options={options}
     choose={(field,key)=>{
       if(field==="status")onChange(selectStatus(value,key as MarketFilters["status"]))
       else onChange({...value,[field]:key})
@@ -51,7 +114,8 @@ export function LanguageMenu(){
     </>}/>
 }
 
-function ChoiceBar<F extends string,K extends string>({fields,value,labels,desc,options,choose,trigger}:{
+function ChoiceBar<F extends string,K extends string>({fields,value,labels,desc,options,choose,trigger,brief}:{
+  brief?:Partial<Record<K,string>>
   fields:F[]; value:Record<F,K>; labels:Record<K,string>; desc:Record<F,string>
   options:Record<F,readonly K[]>; choose:(field:F,key:K)=>void; trigger?:ReactNode
 }){
@@ -103,9 +167,9 @@ function ChoiceBar<F extends string,K extends string>({fields,value,labels,desc,
   return <div className={trigger?"market-filters market-language":"market-filters"} ref={root}>
     {fields.map(field=><div key={field} className="mf-field" onKeyDown={e=>control(e,field)}>
       <button type="button" data-filter={field} aria-haspopup="menu" aria-expanded={active===field}
-        aria-controls={active===field?id+field:undefined} title={desc[field]}
+        aria-label={brief?labels[value[field]]:undefined} aria-controls={active===field?id+field:undefined} title={desc[field]}
         onClick={()=>open(active===field?null:field)}>
-        {trigger??<span>{labels[value[field]]}</span>}
+        {trigger??<FilterCaption full={labels[value[field]]} short={brief?.[value[field]]}/>}
         <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M1.5 5l5.5 5 5.5-5"/></svg>
       </button>
       {active===field&&<div role="menu" id={id+field} aria-label={desc[field]}>

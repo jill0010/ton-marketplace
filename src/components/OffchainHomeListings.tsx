@@ -1,3 +1,4 @@
+import {FilterCaption} from "./MarketFilters"
 import type {MarketFact} from "../lib/market-filters"
 import { Link, useNavigate } from "react-router-dom"
 import {MarketCountdown} from "./MarketCountdown"
@@ -11,6 +12,7 @@ export type OffchainCatalogStatus = "loading" | "ready" | "closed" | "failed"
 type Props = {
   states?:ReadonlyMap<string,MarketFact["status"]>
   ends?:ReadonlyMap<string,number>
+  mobileFilters?:boolean
   filterBar?: React.ReactNode
   status: OffchainCatalogStatus
   items: UnifiedMarketListing[]
@@ -25,8 +27,9 @@ type Props = {
   onPageChange: (offset: number) => void
 }
 
-export function OffchainHomeListings({states,ends,filterBar,status,items,matched,refreshing,kind,onKindChange,sort,onTogglePrice,onRefresh,offset,onPageChange}: Props) {
-  const { t } = useLanguage()
+export function OffchainHomeListings({states,ends,filterBar,mobileFilters,status,items,matched,refreshing,kind,onKindChange,sort,onTogglePrice,onRefresh,offset,onPageChange}: Props) {
+  const { t,language } = useLanguage()
+  const shortHot={en:"Hot Assets",ru:"Топ",ja:"人気",fr:"Top actifs",es:"Populares",zh:"热门资产","zh-TW":"熱門資產",ar:"الرائجة"}[language]
   const navigate = useNavigate()
   const typeLabel=(item:UnifiedMarketListing)=>item.chat_type==="bot"?"Bot":item.chat_type==="supergroup"?t("Public group","公开群组"):t("Public channel","公开频道")
   const statusLabel=(item:UnifiedMarketListing)=>
@@ -39,9 +42,9 @@ export function OffchainHomeListings({states,ends,filterBar,status,items,matched
     <div className="asset-toolbar mb-5 flex flex-wrap items-center justify-between gap-4">
       {filterBar?<div role="group" aria-label={t("Asset type","资产类型")} className="flex flex-wrap items-center gap-3">
         {([["all",t("Hot Assets","热门资产")],["peers",t("Groups/Channels","群组/频道")],["bot","Bot"]] as const)
-          .map(([id,text])=><button key={id} type="button" aria-pressed={kind===id} onClick={()=>onKindChange(id)}
+          .map(([id,text])=><button key={id} type="button" aria-label={mobileFilters?text:undefined} aria-pressed={kind===id} onClick={()=>onKindChange(id)}
             className="min-h-9 rounded-lg bg-[#242e37] px-3 text-sm font-bold text-white hover:bg-[#303d48] aria-pressed:bg-[#248bd7] aria-pressed:hover:bg-[#248bd7]">
-            {text}
+            {mobileFilters&&id==="all"?<FilterCaption full={text} short={shortHot}/>:text}
           </button>)}
       </div>:<h2 className="text-xl font-semibold tracking-tight text-white">{t("Off-chain marketplace","未上链资产市场")}</h2>}
       <div className="flex flex-wrap items-center gap-2">
