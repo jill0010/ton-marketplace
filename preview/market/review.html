@@ -1,0 +1,171 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src 'self' about:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Freegment · 收藏号码与用户名详情 · R8</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#080a0e;color:#e8eaed;font:13px 'Segoe UI',system-ui,sans-serif;display:flex;flex-direction:column;height:100vh;height:100dvh}
+aside{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;padding:5px;gap:7px;background:#151923;border-bottom:1px solid #ffffff29}
+button,select{font:inherit;color:inherit;background:#212930;padding:6px 10px;border:1px solid #ffffff26;border-radius:6px;cursor:pointer}
+button[aria-pressed=true]{color:#7dd3fc;border-color:#38bdf8}
+iframe{width:100%;margin:0 auto;border:none;flex:1;min-height:0}dialog{background:#212930;color:inherit;border:1px solid #ffffff36;border-radius:10px;max-width:min(94vw,540px)}
+textarea{display:block;margin:10px 0;background:#0b0d12;color:white;width:100%;min-height:10em}
+@media(max-width:767px){[aria-pressed]{display:none}aside{font-size:12px;gap:5px}button,select{padding:6px}}
+#states:not([hidden]){display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center}
+#states label{display:inline-flex;align-items:center;gap:4px;cursor:pointer}
+#states input{margin:0;accent-color:#2798e6}
+#states label[hidden]{display:none}
+@media(max-width:767px){
+  .notice{display:none}
+  #states:not([hidden]){display:contents}
+  #states label,#mode{order:3}
+  #scenario,#accounts{max-width:29vw}
+  #clock-tools{order:4;display:flex;gap:4px;flex-wrap:wrap;justify-content:center}
+  aside:has(#states:not([hidden]))::after{content:"";flex-basis:100%;height:0;order:2}
+  aside{row-gap:3px}
+  button,select{padding:5px 3px}
+}
+</style></head>
+<body><aside><span>离线模拟<span class="notice"> · 交易关闭</span></span>
+<select id="accounts" aria-label="模拟账户状态" disabled>
+<option value="guest">未登录</option><option value="ton">仅连接钱包</option>
+<option value="telegram">仅连接 Telegram</option><option value="both">两者均已连接</option></select>
+<div id="states" hidden>
+<select aria-label="商品预览状态" id="mode"><option value="sale">出售中</option><option value="auction">拍卖 · 无一口价</option><option value="auctionBuy">拍卖 · 有一口价</option><option value="sold">已售出</option></select>
+<select id="scenario" aria-label="更多模拟场景">
+<option value="standard">默认场景</option>
+<option value="unverified">未验证</option>
+<option value="empty">无历史记录</option>
+<option value="elapsed">已到期</option>
+<option value="private">私密底价过滤</option>
+<option value="bothHistories">双历史</option>
+<option value="bidsOnly">仅出价历史</option>
+<option value="transfers">所有权仅转移</option>
+<option value="longPrice">长一口价</option>
+<option value="alternate">另一拍卖步长</option>
+<option value="contact">可联系</option>
+<option value="share">可推广</option>
+<option value="eligible">可联系及推广</option>
+</select>
+<label><input id="timer" type="checkbox" checked>倒计时</label>
+<label><input id="offers" type="checkbox" checked>接受议价</label>
+<label><input id="usd" type="checkbox" checked>美元参考</label>
+</div>
+<button id="desktop" aria-pressed="true">桌面</button><button id="phone" aria-pressed="false">手机</button>
+<button id="notes">设计反馈</button>
+<div id="clock-tools">
+<select id="market-view" aria-label="切换预览页面">
+<option value="">切换页面</option><option value="numberDetail">+888 号码详情</option><option value="detail">用户名详情</option><option value="username">用户名列表</option><option value="number">号码列表</option>
+<option value="offchain">未上链列表</option><option value="gift">礼物卡片</option>
+</select>
+<select id="time-case" aria-label="计时样本">
+<option value="">原始时间</option><option value="86405">天 → 小时</option><option value="3605">小时 → 分钟</option>
+<option value="65">分钟 → 秒</option><option value="5">5 秒到期</option>
+<option value="259500">3 天 0 小时</option><option value="7200">2 小时整</option>
+<option value="570">9 分钟</option><option value="25">25 秒</option><option value="0">已到期</option>
+</select><button id="replay">重播</button>
+</div></aside>
+<iframe title="Freegment 原商城" sandbox="allow-scripts"></iframe>
+<dialog><form method="dialog"><strong id="where"></strong><p>意见只留在本次打开的页面，关闭文件前请复制发回。可按页面记录希望保留、待修改和优化建议。</p>
+<textarea aria-label="设计反馈"></textarea><button id="select" type="button">全选以便复制</button> <button>返回</button></form></dialog>
+<script>
+const embedded="__EMBED__"
+const frame=document.querySelector("iframe"),get=id=>document.getElementById(id)
+const resources=new Set(__AUCTION_LINKS__)
+window.addEventListener("message",event=>{
+ if(event.source!==frame.contentWindow||event.data?.kind!=="auction-resource")return
+ const href=event.data.href
+ if(resources.has(href)&&navigator.userActivation.isActive)window.open(href,"_blank","noopener,noreferrer")
+})
+const dialog=document.querySelector("dialog"),area=document.querySelector("textarea")
+let path=/^#\/[a-zA-Z0-9_@/?=-]*$/.test(location.hash)?location.hash.slice(1):"/product/00000000-0000-4000-8000-000000000003"
+function view(mobile){
+ frame.style.maxWidth=mobile?"390px":"100%"
+ get("desktop").setAttribute("aria-pressed",String(!mobile))
+ get("phone").setAttribute("aria-pressed",String(mobile))
+}
+view(false)
+get("market-view").onchange=event=>{
+ const category=event.target.value
+ frame.contentWindow.postMessage({kind:"market-view",category},"*")
+ event.target.value=""
+}
+function timeExample(){
+ const selected=get("time-case").value
+ frame.contentWindow.postMessage({kind:"time-example",seconds:selected===""?null:Number(selected)},"*")
+}
+get("time-case").onchange=timeExample
+get("replay").onclick=timeExample
+const accounts=get("accounts")
+accounts.onchange=()=>frame.contentWindow.postMessage({kind:"review-accounts",state:accounts.value},"*")
+window.addEventListener("message",e=>{
+ if(e.source!==frame.contentWindow||e.data?.kind!=="review-selection")return
+ if(!["guest","ton","telegram","both"].includes(e.data.state))return
+ accounts.disabled=false
+ accounts.value=e.data.state
+})
+get("desktop").onclick=()=>view(false)
+get("phone").onclick=()=>view(true)
+get("notes").onclick=()=>{
+ const scope=(frame.clientWidth<768?"手机":"桌面")+" "+frame.clientWidth+"px "+accounts.selectedOptions[0].text+" "+path+(get("states").hidden?"":" "+get("mode").selectedOptions[0].text+" · "+get("scenario").selectedOptions[0].text)
+ get("where").textContent=scope
+ area.value+=(area.value?"\n":"")+scope+"　"
+ dialog.showModal();area.focus();area.selectionStart=area.selectionEnd=area.value.length
+}
+get("select").onclick=()=>area.select()
+window.addEventListener("message",e=>{
+ if(e.source!==frame.contentWindow||typeof e.data?.path!=="string")return
+ if(e.data.kind==="view"){
+   path=e.data.path
+   if(!/^\/(support|assets|username|product)([/?]|$)/.test(path)){
+     get("mode").value="sale"
+     get("scenario").value="standard"
+   }
+ }
+ if(e.data.kind==="path")window.prompt("本机预览路径，只能配合本文件打开", "#"+e.data.path)
+})
+let hasDeadline=false
+function previewState(){
+ const scenario=get("scenario")
+ const buyNow=get("mode").value==="auctionBuy"
+ const mode=buyNow?"auction":get("mode").value
+ const timed=mode==="auction"||(mode==="sale"&&hasDeadline&&get("timer").checked)
+ const allowed=["standard","unverified"]
+ if(timed)allowed.push("elapsed")
+ if(mode==="sale"&&get("offers").checked)allowed.push("private")
+ if(mode==="auction")allowed.push("alternate","bothHistories","bidsOnly","empty")
+ if(buyNow)allowed.push("longPrice")
+ if(mode==="sale"||mode==="auction")allowed.push("transfers")
+ if(mode==="sale")allowed.push("empty")
+ if(mode==="sold")allowed.push("bothHistories","contact","share","eligible")
+ for(const o of scenario.options)o.disabled=o.hidden=!allowed.includes(o.value)
+ if(!allowed.includes(scenario.value))scenario.value="standard"
+ get("offers").parentElement.hidden=mode!=="sale"
+ get("timer").parentElement.hidden=mode!=="sale"||!hasDeadline
+ get("usd").parentElement.hidden=mode==="sold"
+ frame.contentWindow.postMessage({kind:"collectible-options",mode,buyNow,scenario:scenario.value,timer:get("timer").checked,
+   offers:get("offers").checked,usd:get("usd").checked},"*")
+}
+get("states").onchange=previewState
+window.addEventListener("message",e=>{
+ if(e.source!==frame.contentWindow)return
+ if(e.data?.kind==="collectible-open"){
+   hasDeadline=e.data.hasDeadline===true
+   get("states").hidden=false
+   previewState()
+ }
+ if(e.data?.kind==="collectible-close"){
+   get("states").hidden=true
+ }
+})
+
+const languageKey="freegment-w08-preview-language"
+const supported=new Set(["en","ru","zh","zh-TW","ar","es","fr","ja"])
+window.addEventListener("message",e=>{
+ if(e.source!==frame.contentWindow||e.data?.kind!=="review-language"||!supported.has(e.data.language))return
+ try{localStorage.setItem(languageKey,e.data.language)}catch{/* Session-only preview. */}
+})
+let saved=null
+try{saved=localStorage.getItem(languageKey)}catch{/* Use browser preferences. */}
+const page=new TextDecoder().decode(Uint8Array.from(atob(embedded),c=>c.charCodeAt(0)))
+const lang=supported.has(saved)?' data-review-language="'+saved+'"':""
+frame.srcdoc=page.replace("<html ",'<html data-review-path="'+path+'"'+lang+' ')
+</script></body></html>

@@ -1,5 +1,5 @@
 import {supabase} from "./supabase";
-export type ChannelListing={chat_type?:"channel"|"supergroup";chat_id:string;username:string;title:string;price_nano:string;checked_at:string;reserved:boolean;public_info?:{member_count:number|null;fetched_at:string}};
+export type ChannelListing={ownership_verified?:boolean;chat_type?:"channel"|"supergroup";chat_id:string;username:string;title:string;price_nano:string;checked_at:string;reserved:boolean;public_info?:{member_count:number|null;fetched_at:string}};
 export async function channelCatalog(chatId?:string,offset=0){
  const {data,error}=await supabase.functions.invoke("v4-offchain-catalog",{body:{chat_id:chatId??null,offset}});
  if(error||data?.success!==true||!Array.isArray(data.items))throw Error("CATALOG_UNAVAILABLE");
@@ -41,7 +41,7 @@ export async function unifiedOffchainCatalog(kind:string,query:string,sort:strin
 
 // Manual detail uses an exact public username lookup, never a synthetic chat ID.
 export type ManualDetailListing=Pick<Extract<UnifiedMarketListing,{source:"manual"}>,"source"|"chat_type"|"username"|"price_nano"|"reserved"|"ownership_verified">;
-export type OffchainDetailListing=(ChannelListing & {source:"customer";ownership_verified:true})|ManualDetailListing;
+export type OffchainDetailListing=(ChannelListing & {source:"customer";ownership_verified:boolean})|ManualDetailListing;
 export async function offchainDetail(chatId?:string,manualUsername?:string):Promise<{available:boolean;listing:OffchainDetailListing|null;purchaseIntentsEnabled:boolean}>{
  if(manualUsername!==undefined){
   const username=manualUsername.toLowerCase();
@@ -57,5 +57,5 @@ export async function offchainDetail(chatId?:string,manualUsername?:string):Prom
  if(!chatId||!/^-[1-9][0-9]{0,19}$/.test(chatId))return {available:true,listing:null,purchaseIntentsEnabled:false};
  const result=await channelCatalog(chatId);
  const item=result.available?result.items.find(row=>row.chat_id===chatId):undefined;
- return {available:result.available,listing:item?{...item,source:"customer",ownership_verified:true}:null,purchaseIntentsEnabled:result.available&&result.purchaseIntentsEnabled};
+ return {available:result.available,listing:item?{...item,source:"customer",ownership_verified:item.ownership_verified===true}:null,purchaseIntentsEnabled:result.available&&result.purchaseIntentsEnabled};
 }

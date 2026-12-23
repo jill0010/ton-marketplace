@@ -95,7 +95,7 @@ async function history(t:Trusted,id:string|null){
   const orders=rows.map(({item})=>orderSummary(item as OrderSummary))
   for(const row of await t.legacyOrders({...buyer},id)){
     if(!isOrderOwnedByVerifiedWallet(row,buyer)) hold()
-    orders.push(orderSummary(row))
+    orders.push(orderSummary(row,true))
   }
   const current=await t.verifiedBuyer()
   if(!current || current.userId!==buyer.userId || current.walletAddress!==buyer.walletAddress ||

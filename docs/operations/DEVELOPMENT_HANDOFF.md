@@ -1,5 +1,195 @@
 # TON Marketplace — 永久跨对话开发接管
 
+## 2026-12-23 UTC+8 · W08 R11.2 · 开发 A 源码整合与写入准备
+
+1. **完成内容**　业主已确认双端菜单及此前商城布局。核对 main、候选、R8、#25、#103 和隔离补丁。复用原首页、商品与未上链详情、拍卖预览、钱包与 Telegram 组件，保留已有校验、付款与订单路径。详见[界面记录](STOREFRONT_DESIGN_REVIEW.md)。
+2. **实际状态**　已在 R8 隔离副本整合。前端 TypeScript 构建、Vite、W08 类型检查、变更代码 lint 和 W08 单测 39/39 通过。Chromium 离线检查原双端预览与正式组件，四首页、六类详情、拍卖预览、四种账户状态和八语。服务边界使用隔离替身，不代表真机或真实交易验收。
+3. **远端基线**　main 为 3bfa64f5dd8f4ffce400fe6188e905b19e67fee5。work/w08-existing-detail-and-order-compat 的 R8 为 7a562a8d22c7bc557ef0297c923619f7e9909839，目标 feature/v4-consolidated 为 4022988b8f116687237df9c0865402b45283f503。[任务 #25](https://github.com/jill0010/ton-marketplace/issues/25) 和 [PR #103](https://github.com/jill0010/ton-marketplace/pull/103) 开放。[19/19](https://github.com/jill0010/ton-marketplace/actions/runs/51197822297) 仅属于 R8。本条记录写于申请前，新提交、CI 与独立审查结果以获准后的实时记录为准。
+4. **缺口**　公开目录无完整推流、历史和全量拍卖数据，不推断美元汇率或挂牌期限。新增真实礼物素材独立 HOLD。四个无明确官网目的地的菜单项保持禁用。离线状态、示例价格和权益不得作为正式能力。
+5. **下一步及回退**　先等业主批准单次写入。复查仓库、基线、任务与文件，变化即停。仅向原分支非强制快进一个增量提交。回读校验，等新 HEAD 全部强制 CI 及独立审查通过，才另行申请合并。写入前丢弃隔离副本即可。写入后如需回退须另获授权，以独立反向提交保留后续有效修改。
+6. **授权边界**　仅隔离整合与准备。未获 GitHub 写入或合并授权。暂缓 My Profile 等新页面。#89 HOLD，不建 R3，不动 main、资金配置、数据库、授权、部署、认证、签名和真实交易。
+7. **接管提示**　开发 A 续接 W08 R11.2，先读 AGENTS、台账、交接和设计记录，回读 #25、#103、候选和工作分支。按最新授权和已核验增量执行，历史许可不复用。若仍在 R8 等业主本次许可，若已有新提交先核对差异、CI 和独立审查，不重复写入。
+
+## 2026-12-23 UTC+8 · W08 R8 · 开发 A 收藏号码及用户名共享详情交接
+
+1. 按业主确认方案复用原用户名详情框架、付款确认及统一时钟，新增 +888 资料与说明、共享一口价操作区、历史优先级和手机标题与订阅位置。永久规范及[双端记录](STOREFRONT_DESIGN_REVIEW.md)已同步。
+2. Freegment-W08-Collectibles-R8.html 为隔离模拟。Chromium 两资产各八语，320、375、390、767、768、900、1100、1280px，出售、两种拍卖、长一口价、已售共 640 组通过。另测四账户、出价上限、付款禁用、列表返回、订阅隔离、历史及空状态。新增 3 项单测、预览构建、应用与预览类型检查、增量 oxlint、公开文案检查通过。未复测未改动的滚轮参数。
+3. work/w08-existing-detail-and-order-compat，父提交 2d0b560eafbdc0684257c54e5ffae64a0cf05018，目标 feature/v4-consolidated 4022988b8f116687237df9c0865402b45283f503。精确 HEAD、最终门禁与技术自审以 [#103](https://github.com/jill0010/ton-marketplace/pull/103) 和 [#25](https://github.com/jill0010/ton-marketplace/issues/25) 最新记录为准。
+4. 方案已定，双端效果待业主确认。现有 v4-nft-auctions 仅提供报价预览，真实签名、交易与交付未开放。未用真实设备、账户和服务联调。
+5. 待确认号码资料、双按钮、手机标题和订阅、历史顺序后再推进礼物和未上链详情。独立已批准工作照常。回退仅撤本笔增量，恢复 R7.1。
+6. #89 HOLD。无合并、部署、主线、数据库、合约、权限、真实认证、资金或交易操作。其他授权与开发计划不变。
+7. 接管提示　开发 A 先读 AGENTS、台账、界面记录和交接，核对 #25/#103 最新 HEAD、门禁与业主反馈。R8 限双端离线预览，未确认前不扩展另外两类详情。不重复验收未变内容，保持 #89 HOLD 和七项交接。
+
+## 2026-12-23 UTC+8 · W08 全站商品倒计时 R7.1 · 开发 A 增量交接
+
+1. 业主补充 Fragment 礼物 HTML 和两处 CSS 实测参数，已并入 AGENTS 及[统一倒计时规范](STOREFRONT_DESIGN_REVIEW.md)。礼物 tiny-text 与角标参数、表格单行省略和窄屏字号核实项均关闭。
+2. Freegment-W08-Username-R7.1.html 默认显示礼物。双端共用角标，窄卡 7px/9px，窄屏列表 11px。96 组样式检查、预览构建、增量 oxlint、应用类型检查通过。原 R7 逻辑验收沿用。仅离线 Chromium 视口，未做生产联调。
+3. 沿用 work/w08-existing-detail-and-order-compat，父提交 1331c1b18b78c63660a9a7508794aac225edbb14，目标 feature/v4-consolidated 4022988b8f116687237df9c0865402b45283f503。完整 HEAD、CI 与技术自审见 [#103](https://github.com/jill0010/ton-marketplace/pull/103) 和 [#25](https://github.com/jill0010/ton-marketplace/issues/25)。
+4. 本次采集参数无待核实项。整体界面评审和真实服务接入仍按原计划，参数确认不代替上线授权。
+5. 后续沿原计划推进。仅在收到新的具体差异时增量调整。回退可撤本笔变更并使用 R7 文件，保留其他已批准开发。
+6. #89 HOLD。无合并、部署、主线、数据库、真实认证、签名、交易、资金或权限操作。共享计时、700ms ease-in-out 滚轮、业务规则与授权边界不变。
+7. 接管提示　开发 A 先读 AGENTS、台账、设计和交接，核对 #25/#103 最新 HEAD 与 CI。R7.1 已关闭礼物 HTML/CSS 与首页表格参数核实，不重复开发或验收。按原计划继续，保留 #89 HOLD 和七项交接。
+
+## 2026-12-23 UTC+8 · W08 全站商品倒计时 R7 · 历史记录，礼物核实项已由 R7.1 关闭
+
+1. 完成列表 short-text、礼物暂定 tiny-text、详情 R6 counter 的统一计时、到期检查和模拟临界场景。永久规范及[双端设计记录](STOREFRONT_DESIGN_REVIEW.md)已同步。
+2. Freegment-W08-Username-R7.html 待业主对照。W08 32/32、应用及预览类型检查、增量 oxlint、公开文案通过。Chromium 双端计时切换、到期操作、128 组列表与卡片、880 组详情几何、滚轮时间轴和冻结恢复通过。模拟 12 件拍卖同刻到期合并一次复核，延时后按新期限再核验。原目录和结算门禁保留。
+3. work/w08-existing-detail-and-order-compat，父提交 ba387b32753bff089c3e9577ae64b5aecbd171cb，目标 feature/v4-consolidated 4022988b8f116687237df9c0865402b45283f503。完整 HEAD、CI 和开发 A 技术自审见 [#103](https://github.com/jill0010/ton-marketplace/pull/103) 及 [#25](https://github.com/jill0010/ton-marketplace/issues/25)。
+4. 礼物实际 HTML、CSS 和最终模式待核实。仅离线服务快照、模拟接口和 Chromium 视口验收，未接通真实 W08 目录时钟或进行生产联调。
+5. 请业主检查双端切换、零值、滚动、到期和礼物角标。回退仅撤 R7 增量并停用本版文件，保留 R6 和其他已批准隔离工作。
+6. #89 HOLD。不合并、不部署、不改 main、生产配置、数据库或业务规则。无真实认证、签名、交易、资金、交付或权限操作。
+7. 接管提示　开发 A 先读 AGENTS、台账、交接、设计记录及 #25/#103 最新评论，核对 HEAD 和 CI。按业主 R7 双端反馈和礼物实测资料继续倒计时评审。待确认前不推广其他详情排版。#89 HOLD，七项交接和原授权边界不变。
+
+## 2026-12-23 UTC+8 · W08 用户名 R6 · 开发 A
+
+1. 按业主 DevTools 实测参数更新用户名倒计时，覆盖旧 240ms，详见[设计记录](STOREFRONT_DESIGN_REVIEW.md)。复用现有时间差和布局，未调整其他视觉或业务功能。
+2. Freegment-W08-Username-R6.html 为双端离线预览，最终对照待业主确认。W08 28/28、应用及预览类型检查、增量 oxlint、公开文案通过。浏览器实测 700ms、ease-in-out、单次 forwards 和 48px 双行上移 24px。首秒、连续秒、跨分/时/天、冻结恢复、缩放、减少动态及 880 组几何检查通过。
+3. work/w08-existing-detail-and-order-compat，父提交 ffa52db00c1e707e682050282fc8e4e4745a6464，目标 feature/v4-consolidated 4022988b8f116687237df9c0865402b45283f503。完整 HEAD、CI 和技术自审见 [#103](https://github.com/jill0010/ton-marketplace/pull/103) 与 [#25](https://github.com/jill0010/ton-marketplace/issues/25)。
+4. 仅验证离线模拟时基和 Chromium 双端视口，未连接生产时间服务或真实交易。其他业务门禁保留。
+5. 由业主对照双端滚动节奏和框体，确认前不推广。回退仅撤 R6 增量并停用本版文件，保留 R5 和其他已批准隔离开发。
+6. #89 HOLD。不合并、不部署、不改 main、生产配置及数据库。无真实认证、签名、咨询、奖励、交易、资金或权限激活操作。
+7. 接管提示　开发 A 先读 AGENTS、台账、交接、设计记录及 #25/#103 最新评论，核对 HEAD 与 CI。按业主 R6 对照意见继续用户名局部评审，未经确认不推广。#89 HOLD，原计划、授权及七项交接制度不变。
+
+## 2026-12-23 UTC+8 · W08 用户名 R5 · 开发 A
+
+1. 依据[业主三项反馈](STOREFRONT_DESIGN_REVIEW.md)调整用户名详情倒计时、购买与出价的默认及悬停色、共享链接和线条图标色。复用 R4 的数字滚动、主按钮和指针交互。
+2. Freegment-W08-Username-R5.html 仅离线模拟，最终效果待业主确认。W08 27/27、应用及预览类型检查、增量 oxlint 和公开文案检查通过。Chromium 覆盖八语、倒计时居中/跨位/到期、颜色与悬停、不可点击字段和两端三态。
+3. work/w08-existing-detail-and-order-compat，父提交 0e1c1bc626dcfd7edfed079efb2f5db23f0de8f5，目标 feature/v4-consolidated 4022988b8f116687237df9c0865402b45283f503。最新完整 HEAD、门禁及开发 A 技术自审见 [#103](https://github.com/jill0010/ton-marketplace/pull/103) 与 [#25](https://github.com/jill0010/ton-marketplace/issues/25)。
+4. 仅核对模拟状态和浏览器渲染，未接入生产时间服务或进行真实交易验收，之前的业务门禁仍适用。
+5. 请业主核对双端倒计时和目标颜色。确认前不推广至号码、礼物或未上链资产。回退只撤销 R5 增量并停用本版预览，保留 R4 与其他已批准隔离开发。
+6. #89 HOLD。不合并、不部署、不改 main、生产配置及数据库。无真实登录、签名、付款、交易、咨询收费、奖励、资金及权限激活操作。
+7. 接管提示　开发 A 先读 AGENTS、台账、交接和设计记录，核对 #25/#103 最新 SHA、CI 和业主意见。以 R5 继续用户名双端评审，未经确认不推广，延续七项交接与已定授权边界。
+
+## 2026-12-23 UTC+8 · W08 用户名 R4 · 开发 A
+
+1. 业主保留既有用户名排版，提出[五项局部要求](STOREFRONT_DESIGN_REVIEW.md)。本轮调整购买英文、鼠标和键盘样式、拍卖引导链接、逐位倒计时及商城公共顶栏。其他板块详情未调整。
+2. Freegment-W08-Username-R4.html 离线双端待业主确认。W08 26/26、应用和预览 TypeScript、公开文案及增量检查通过。Chromium 实际悬停、移出和焦点验证通过，三态 72 组、账户 48 组、导航 894 次尺寸检查均通过。验证模拟连接和退出、减弱动态、跨时分、过期、列表恢复及弹窗滚动和路由。
+3. work/w08-existing-detail-and-order-compat，父提交 c973e7d5fc7920a8287863a1797757f7c9a1ae70，目标 feature/v4-consolidated 4022988b8f116687237df9c0865402b45283f503。精确 HEAD、门禁及自审见 [#103](https://github.com/jill0010/ton-marketplace/pull/103) 和 [#25](https://github.com/jill0010/ton-marketplace/issues/25)。
+4. 四个外部说明地址核对公开页面和跳转目标。My Assets 和 Learn More 按仓库路由离线验收，未验证生产域名。资产页复用原页头和连接引导，持仓为只读示例。无 Bot、钱包或链上业务实测。R2/R3 业务门禁保留。
+5. 等待业主检查双端 R4。未确认前不向其他三个板块推广。回退仅撤销 R4 增量、停用本次离线文件，保留 R3 及其他授权开发。
+6. #89 HOLD。不合并、部署或改动 main、生产配置和数据库。不涉及真实认证、签名、咨询付费、交易、发奖、资金或授权激活。
+7. 接管提示　开发 A 先读 AGENTS、台账、交接、设计记录及 #25/#103 最新评论，核对精确 SHA 和门禁。仅按业主明确反馈继续用户名和共用导航的局部工作。延续七项交接及既有授权边界。
+
+## 2026-12-23 UTC+8 · W08 用户名 R3 · 开发 A
+
+1. 业主已确认 R2 整体排版。本轮依照[八项反馈](STOREFRONT_DESIGN_REVIEW.md)调整同色辅助操作和返回、白色镂空购买图标、八语文案、鼠标悬停、资料纯文本、拍卖帮助和动态成交日期。其他板块不变。
+2. Freegment-W08-Username-R3.html 仅离线模拟，桌面和手机三态待业主确认。W08 测试 25/25、应用和预览 TypeScript 及公开文案检查通过。浏览器检查八语含 RTL、三态、四种登录状态、文本点击边界、通知与列表返回。拍卖说明在 320、390、1280px 八语均可滚动、关闭及跳转原帮助页并返回。
+3. work/w08-existing-detail-and-order-compat，父提交 92881df91b3f5a45d43217a188d368c6ab15e192，目标 feature/v4-consolidated 4022988b8f116687237df9c0865402b45283f503。精确 HEAD、门禁及开发 A 自审见 [#103](https://github.com/jill0010/ton-marketplace/pull/103) 与 [#25](https://github.com/jill0010/ton-marketplace/issues/25)。
+4. Learn More 对应原 /support 帮助页。无真实域名访问、Bot 会话或主网交易验证。合约候选与模拟条款不代表实际竞拍开放。R2 的真实服务缺口仍保留。
+5. 由业主复核八项效果，特别是悬停与触摸差异、英文长文和拍卖计算。确认前不适配号码、礼物及未上链资产。回退只撤 R3 增量并停用本版离线文件。
+6. #89 保持 HOLD。无合并、部署、真实身份或钱包验证、签名、交易、发奖、资金及数据库操作。main、生产配置及其他已批准的隔离开发不变。
+7. 接管提示　开发 A 先读 AGENTS、台账、交接、设计记录及 #25/#103 最新评论，核对精确提交和门禁。按业主对 R3 的双端反馈继续用户名局部调整，未确认不扩展。沿用七项交接和授权边界。
+
+## 2026-12-23 UTC+8 · W08 收藏用户名 R2 · 开发 A
+
+1. 在现有 [用户名母版](STOREFRONT_DESIGN_REVIEW.md) 内交付桌面、手机各三态。调整计时，补充未验证、过期、无历史、双历史、私密底价过滤、另一拍卖步长、已售联系与推广资格演示。修复详情回顶覆盖来源列表位置。
+2. 离线模拟，待业主双端反馈。应用及预览 TypeScript、公开文案检查、W08 Node 测试 23/23 通过。Chromium 检查 320、390、1280px × 八语 × 三态，双端模拟购买、出价、议价、咨询、分享、订阅和返回。无真实服务验收。
+3. 分支 work/w08-existing-detail-and-order-compat，父提交 f2813d7d42e77269c218905702a85b1b38b589c0，目标 feature/v4-consolidated 4022988b8f116687237df9c0865402b45283f503。精确提交、CI 与自审记录见 [#25](https://github.com/jill0010/ton-marketplace/issues/25) 和 [#103](https://github.com/jill0010/ton-marketplace/pull/103)。
+4. 无真实价格源、链上记录或交易证明。未验证生产资格、后端重读、专属价格授权、Bot、推广归因、奖励和提现。保留此前 Auth 竞态记录。
+5. 请业主检查 Freegment-W08-Username-R2.html 并按设备和状态给出保留、修改项。确认前不套用其他板块。回退只撤 R2 增量并停用对应预览。
+6. #89 继续 HOLD，其他授权边界原样保留。无合并、部署、数据库操作、真实认证、签名、交易、收费、发奖或资金操作，不改 main、生产配置及历史账本。
+7. 接管提示　开发 A 先读 AGENTS、台账、交接及设计记录，核对 #25 与 #103 最新 SHA、CI 和业主意见。仅跟进用户名双端评审，不阻塞其他已批准的隔离开发。
+
+## 2026-12-23 UTC+8 · W08 用户名详情母版 · 开发 A
+
+1. **完成范围**　OffchainMarketFrame + W08AssetDetail 仅接收同商品同版本用户名视图，复用分类、列表返回及付款确认，其他五类资产未套用。
+2. **证据**　Freegment-W08-Username.html 双端三状态，320px 八语含 RTL，支持报价、账户、期限和参考价切换。拍卖用 nextAuctionBid。新增定向测试和原浏览器断言，规则证据见 [设计核对](STOREFRONT_DESIGN_REVIEW.md)。
+3. **分支**　work/w08-existing-detail-and-order-compat 父提交 59a3a26e692d000f74f8eec172a0b51204c512c3，目标 feature/v4-consolidated 4022988b8f116687237df9c0865402b45283f503。最新 SHA、19 项门禁与自审见 [#103](https://github.com/jill0010/ton-marketplace/pull/103) 和 [#25](https://github.com/jill0010/ton-marketplace/issues/25)。
+4. **缺口**　全部样本和弹窗均隔离，真实美元、历史、到期重读、智能议价及专属价、联系、推广、订阅尚未完成真实接入验收。保留原 Auth 退出竞态证据。
+5. **验收与回退**　先收业主六种布局意见，批准后才适配其他资产。回退只撤本轮提交，保留上版及 W04/W08 工作。
+6. **边界**　#89 HOLD，禁止自行合并、部署、迁移、签名、身份激活、收费、交易、发奖，不动 main、生产、资金和历史账本。
+7. **接管**　开发 A 先读 AGENTS、设计核对和 #25/#103 最新记录，按反馈修改用户名。保留其他隔离业务进度与各自审批。
+
+## 2026-12-23 UTC+8 · W08 双端语言顺序与首访匹配
+
+1. 开发 A 复用 MarketFilters 中的 LanguageMenu 和 LanguageProvider，统一顺序 EN、RU、CN、ZH-TW、AR、ES、FR、JA。保留视觉、导航、交易与后台规则。
+2. Freegment-W08-LanguageMenu.html 移除离线首访强制中文。首访匹配浏览器语言，无匹配显示英语。主动选择后优先读取原本机偏好。离线预览使用单独键。双端八项逐项验证，阿语 RTL 与中文刷新记忆通过。
+3. work/w08-existing-detail-and-order-compat 基于 07bf82b960fe33093a807d70cb62f41a9acb7049，目标 feature/v4-consolidated 的 4022988b8f116687237df9c0865402b45283f503。最新 HEAD 与 CI 见 [#103](https://github.com/jill0010/ton-marketplace/pull/103) 和 [#25](https://github.com/jill0010/ton-marketplace/issues/25)。
+4. 本机存储被禁时仅本页有效。未进行真实环境操作。原 Auth 退出竞态证据保留。
+5. 业主按[反馈记录](STOREFRONT_DESIGN_REVIEW.md)确认双端顺序和切换。回退仅撤本次语言增量，停用本版预览。
+6. 未定稿、合并、部署、迁移、签名、激活或交易。#89 HOLD。main、历史账本、生产和资金配置不变。
+7. 接管请使用开发 A 查看 #25、#103 最新记录与精确 HEAD，按业主反馈继续。合并与实际环境操作须另批。
+
+## 2026-12-23 UTC+8 · W08 手机四等分分类栏
+
+1. 开发 A 仅调整原 HomePage 分类标签与 market-mobile.css 手机样式，保留按钮事件、顺序、默认热门、顶部和广告。
+2. Freegment-W08-QuarterTabs.html 默认手机模式。浏览器验证八语言窄屏及常规宽度、四区边角点击。390px 中文每格 97.5 × 42px，蓝线 58.5px。768px 与桌面顶栏、分类和表格几何对照上一版一致。
+3. work/w08-existing-detail-and-order-compat 基于 24370fb0f5bbdb5487bab142339474f3163b418d，目标 feature/v4-consolidated 的 4022988b8f116687237df9c0865402b45283f503。新 HEAD 和 CI 查 [#103](https://github.com/jill0010/ton-marketplace/pull/103) 与 [#25](https://github.com/jill0010/ton-marketplace/issues/25)。
+4. 待业主真机确认。空间不足时英、西首项使用 Off-chain，俄语使用 Офчейн。旧 Auth SDK 退出竞态保留记录。
+5. 按[预览记录](STOREFRONT_DESIGN_REVIEW.md)核对可读性和点击。若需回退仅撤此增量并停用本版。
+6. 仅隔离开发，无定稿、合并、部署、迁移、权限、签名、交易或生产变更。#89 HOLD，历史迁移与备份边界不变。
+7. 接管请核验 #25、#103 最新 SHA 与强制 CI，在业主反馈后只调整本次导航范围。
+
+## 2026-12-23 UTC+8 · W08 买家 GRAM 展示与手机礼物
+
+1. 开发 A 调整原商城三类列表，手机隐藏常规状态、桌面统一列宽。买家列表至付款确认仅展示 GRAM。手机礼物三列，系列搜索、计数和选择移到搜索框右侧下拉。
+2. Freegment-W08-GRAM.html 为隔离预览。浏览器检查三类桌面表头与数据、320 / 390 像素卡片、系列过滤、即将结束和恢复热门、#0216 详情与禁用付款确认。仅验证显示。后台定价、实时转换、资格校验及交易流程未改。
+3. work/w08-existing-detail-and-order-compat，基于 7c463ae3202711dfc458facafdb8bc9e3ca255dc，目标 feature/v4-consolidated 的 4022988b8f116687237df9c0865402b45283f503。精确新提交与 CI 以 [#103](https://github.com/jill0010/ton-marketplace/pull/103) 及 [#25](https://github.com/jill0010/ton-marketplace/issues/25) 最新回执为准。
+4. 四件模拟礼物没有对应官方文件，保留原卡位及文字。真实数据需匹配官方素材和公开商品结束时间。历史 Auth SDK 偶发失败证据保留。
+5. 请业主按[评审记录](STOREFRONT_DESIGN_REVIEW.md)核对并反馈。回退只撤本次界面增量及停用本版预览。
+6. 尚未定稿或批准合并。#89 HOLD。不触及 main、生产、资金、历史账本、R3、实际部署、权限、签名或订单。
+7. 接管请从 #25 与 #103 核验最新 HEAD 和 19 项门禁，在现有源码上按业主反馈调整。不得以素材缺失阻塞 W04/W08 或使用其他礼物代替。
+
+## 2026-12-23 UTC+8 · W08 双端八语言与状态计时
+
+1. 开发 A 在原顶栏复用商品筛选菜单，缩写 Premium，调整桌面礼物及手机四分类，保留广告、账户、推荐、筛选、六类详情与原业务标识。
+2. Freegment-W08-Languages.html 支持桌面与手机交互。读取同一 MarketSnapshot 的 now 与 endsAt，倒计时与 Ending soon 共用有效性判断。样本仅在离线预览，未给官方商品添加期限。
+3. work/w08-existing-detail-and-order-compat，候选 4022988b8f116687237df9c0865402b45283f503。新 HEAD、CI 与验收证据以 [#25](https://github.com/jill0010/ton-marketplace/issues/25) 和 [#103](https://github.com/jill0010/ton-marketplace/pull/103) 最新记录为准。
+4. 待业主真机反馈。真实 W08 目录未全量提供销售结束时间。不得从订单、汇率、授权或其他时间字段推算。旧 Auth SDK 偶发竞态记录保留。
+5. 按[评审记录](STOREFRONT_DESIGN_REVIEW.md)检查全语言导航、用户切换及计时对照。回退仅撤本次增量及停用本版预览。
+6. 未批准定稿、合并、部署、迁移、权限、签名或资金操作。#89 HOLD，不改 main、生产、历史迁移账本，不建 R3。
+7. 接管 A 读取 AGENTS、界面记录、#25、#103 和实时门禁。沿用原 Freegment，按业主反馈继续，界面确认、精确 HEAD 合并、真实环境分别审批。
+
+## 2026-12-23 UTC+8 · W08 手机顶栏与账户四态
+
+1. A 调整原 Layout 手机分支，等比缩小标志，恢复顶部三入口，抽屉加入平台组、语言与底部连接说明。保留原身份组件、钱包及 Telegram 菜单。
+2. Freegment-W08-Accounts.html 为本轮离线评审文件。四态模拟与切换仅在预览中可用。浏览器实测四态、独立退出、八语言、关闭和遮罩。未定稿。
+3. 分支 work/w08-existing-detail-and-order-compat，候选 4022988b8f116687237df9c0865402b45283f503。精确 HEAD 与新 CI 读回 [#25](https://github.com/jill0010/ton-marketplace/issues/25) 和 [#103](https://github.com/jill0010/ton-marketplace/pull/103)。
+4. 待业主设备反馈。模拟不证明真实会话、推流或私人业务可用。历史 Auth SDK 退出竞态未认定已修复。
+5. 对照[评审记录](STOREFRONT_DESIGN_REVIEW.md)验收四态、顶栏和底部安全区。桌面、广告、分类及六类详情保持不变。回退仅撤本轮改动并停用本版文件。
+6. 无合并、部署、迁移、签名、权限激活或资金授权。#89 HOLD，main、生产和历史迁移账本不动，不新增 R3。
+7. 接管 A 先读 AGENTS、界面记录和 #25/#103 最新交接，依业主反馈调整，视觉、合并与真实环境分别审批。
+
+## 2026-12-22 UTC+8 · W08 手机端原商城增量 · 优先于下方旧稿
+
+1. A 按三张参考图调整原 Layout、HomePage 和列表。两端移除列表订单及刷新，复用钱包菜单并接原订单路由。手机蓝下划线分类、右侧账户菜单和紧凑商品表，未改广告组件、调度或六类详情。
+2. Freegment-W08-Mobile.html 仅离线模拟。浏览器实测 390px 菜单、订单、广告展开隐藏、分类宽度和详情；桌面订单入口可用。未定稿。
+3. 候选 4022988b8f116687237df9c0865402b45283f503，任务分支 work/w08-existing-detail-and-order-compat。精确 SHA 和 CI 按 [#25](https://github.com/jill0010/ton-marketplace/issues/25) 及 [#103](https://github.com/jill0010/ton-marketplace/pull/103) 最新交接核验。
+4. 真实推流、版本及会话接入仍待核实，模拟连接不代表真实身份。非订单个人业务页在离线文件保留路由提示。历史 SDK 退出竞态未认定修复。
+5. 下一步核对[业主两端反馈](STOREFRONT_DESIGN_REVIEW.md)，保持 W04/W08 目录与历史订单兼容。回退限本轮增量与预览。
+6. 不合并、不部署、不迁移、不签名、不激活或操作资金。#89 HOLD，不改 main、生产配置、历史账本，不重做历史验收。
+7. 接管 A 读取 AGENTS、#25、#103、交接和界面记录。依据业主意见继续原商城，两端确认、精确 HEAD 合并、真实接入分别审批。
+
+## 2026-12-22 UTC+8 · W08 未上链资产优先 · 本轮优先
+
+1. A 复用 Layout、HomePage、OffchainHomeListings 和共用状态/排序组件。上下首页、四类顺序、三项类型筛选、Bot 禁购文案已调整。
+2. Freegment-W08-Home.html 待业主确认。默认排序未勾选，重选热门恢复输入顺序。正式路由未切换，真实业务未开放。
+3. 候选 4022988b8f116687237df9c0865402b45283f503，分支 work/w08-existing-detail-and-order-compat。最新 SHA 和 CI 见 [#103](https://github.com/jill0010/ton-marketplace/pull/103) 与 [#25](https://github.com/jill0010/ton-marketplace/issues/25)。
+4. 推流未找到可直接调用的既有实现，未自设评分。拍卖、成交、截止时间和 Bot 交付均须真实依据。W04/W08 的真实授权目录、会话及历史订单接入仍待办。
+5. 按业主意见复核桌面和手机，检查同页首页重置、详情返回保留、混合来源筛选和禁购。回退只撤该增量及预览文件。
+6. 视觉、精确提交合并及实际环境分别审批。#89 HOLD。不改 main、生产、资金或迁移账本，不重做历史验收。
+7. 接管 A 读取 AGENTS、[界面记录](STOREFRONT_DESIGN_REVIEW.md)、#25 和 #103，保留原商城框架与 W04/W08 业务成果。
+
+## 2026-12-22 UTC+8 · W08 仅原商城筛选区 · 最新
+
+1. A 在 HomePage 和 OffchainHomeListings 复用同一筛选栏。四类热门、状态、五种排序、号码含 4 选项及组合查询。已补[永久规范](../../AGENTS.md)及[预览反馈](STOREFRONT_DESIGN_REVIEW.md)。
+2. Freegment-W08-Filters.html 仅离线模拟，实测桌面搜索叠加筛选、详情返回及 390px 英文换行和切类。原应用未传入模拟快照，未开放业务。
+3. 候选 `4022988b8f116687237df9c0865402b45283f503`，分支 `work/w08-existing-detail-and-order-compat`。精确 SHA、门禁、复核记录以 [#103](https://github.com/jill0010/ton-marketplace/pull/103) 和 [#25](https://github.com/jill0010/ton-marketplace/issues/25) 最新记录为准。
+4. 历史第十三项有推流方向与建议，现目录按时间或 ID 读取，未找到已接入的推荐服务。真实排序、拍卖、已售与截止事实待核实。不得自行定义算法。
+5. 待业主两端反馈。真实接入须检验同一可信快照、跨页顺序、组合搜索和有效时限。回退仅撤本次增量并弃用该模拟文件。
+6. 视觉定稿、精确 HEAD 合并和真实环境分别审批。#89 HOLD。无部署、迁移、激活、签名、资金或生产变更，不重复历史验收。
+7. 接管 A 查 #25、#103、AGENTS 及界面记录。沿用原 Freegment 和六类共享详情，先处理业主意见并核对既有推流来源。
+
+## 2026-12-22 UTC+8 · W04/W08 原商城源码接入 · 优先于下方 V1 记录
+
+1. A 按业主纠正和 12 月 19 日计划，沿用原 Freegment 组件、导航及视觉。V1 仅历史参考。所有角色阅读 [AGENTS](../../AGENTS.md) 及 [界面记录](STOREFRONT_DESIGN_REVIEW.md)。
+2. 原 Layout/HomePage、六类 OffchainMarketPage 共享展示、模拟付款确认和订单可离线预览。保留 #103 只读历史订单、用户名、金额校验成果。增补 W04 下架对 W08 目录可见性、保留库存与历史的事务用例。
+3. 候选 `4022988b8f116687237df9c0865402b45283f503`，分支 `work/w08-existing-detail-and-order-compat`。#103 原 HEAD 不再申请合并，最新 SHA、CI 和交接见 [#25](https://github.com/jill0010/ton-marketplace/issues/25)。
+4. 未接真实版本源、会话、旧订单全渠道和正式路由，Bot 仅展示。收藏礼物素材待补，原卡位文字保留。桌面与手机视觉待确认。
+5. 下一步按业主具体意见复核，不改原样式。隔离推进 W04 授权及挂牌状态到 W08 目录和历史读取，继续核对真实业务接线条件。
+6. #89 HOLD。无真实连接、部署、签名、迁移、激活、支付或资金配置修改。不得重复历史验收，不建 R3。回退限撤本 PR，丢弃模拟制品。
+7. 接管 A 先查 #23、#25、#103 最新门禁，按原商城源码与业主决定继续。精确 HEAD 合并、视觉定稿及真实环境分别审批。
+
 ## 2026-12-22 UTC+8 · W08 商城 V1 交互预览暨只读集成
 
 1. 角色 A，业主要求永久纳入[界面预览与设计确认](STOREFRONT_DESIGN_REVIEW.md)。首次交付首页、六类列表、分类搜索、排序收藏、商品详情、付款确认、我的订单与详情。桌面与窄屏同一交互稿，支持本地反馈与导出。

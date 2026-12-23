@@ -1,3 +1,4 @@
+import {W08AssetDetail} from "./W08AssetDetail"
 import { useState } from "react"
 import { SORT_OPTIONS, SORT_LABELS, isCatalogSort, type CatalogSort } from "../lib/catalog"
 import { useLanguage } from "../lib/useLanguage"
@@ -19,25 +20,24 @@ function Summary({item,full=false}:{item:DisplayItem;full?:boolean}) {
     <p className="mt-4 break-all font-semibold text-emerald-300">
       <GramTokenMark /> {item.nano===null?t("Rate unavailable","汇率暂不可用"):gram(item.nano)+" GRAM"}
     </p>
-    {item.anchor && <p className="text-sm text-zinc-400">{item.anchor} USDT</p>}
     {item.row.state!=="listed" && <p>{t("Unavailable","暂不可购买")}</p>}
   </>
 }
 
 // Only supply a current, verified buyer response. On account change the
 // parent clears it immediately. No cached rows, payment links or repricing.
-function BuyerHistory({orders}:{orders:readonly OrderSummary[]}) {
+export function BuyerHistory({orders}:{orders:readonly OrderSummary[]}) {
   const {t}=useLanguage()
   const names={
     awaiting:t("Awaiting payment","待付款"),paid:t("Paid","已付款"),review:t("Under review","复核中"),
-    delivered:t("Delivered","已交付"),refunded:t("Refunded","已退款")
+    delivered:t("Delivered","已交付"),refunded:t("Refunded","已退款"),cancelled:t("Cancelled","已取消")
   }
   return <details data-history className={panel+" mb-4"}>
     <summary className="cursor-pointer text-sky-300">{t("My orders","我的订单")} ({orders.length})</summary>
     {orders.length===0 && <p>{t("No orders","暂无订单")}</p>}
     {orders.map(o=><details key={o.orderId} className="mt-3 border-t border-white/10 pt-3 break-all">
-      <summary className="cursor-pointer">{names[o.state]} · {gram(BigInt(o.grossNano))} GRAM · {o.orderId}</summary>
-      <p>{t("Listing","商品")} {o.productId} · {t("Version","版本")} {o.version}</p>
+      <summary className="cursor-pointer">{names[o.state]} · {gram(BigInt(o.grossNano))} {o.currency} · {o.orderId}</summary>
+      <p>{t("Listing","商品")} {o.productId}{o.version!==null && <> · {t("Version","版本")} {o.version}</>}</p>
       <time>{new Date(o.createdAt*1000).toISOString()}</time>
     </details>)}
   </details>
@@ -92,6 +92,9 @@ export function UnifiedStorefront({catalog,now,preview,orders}:{
 
   const {selection,preview:p,order}=screen
   const item=items.find(({row})=>row.productId===selection.productId && row.version===selection.version)
+  if (screen.failed) return <section>{back}
+    <p role="alert">{t("Payment preview unavailable. Select again.","付款预览暂不可用，请重新选择")}</p>
+  </section>
   if (!item || (p && !matchesPreview(item,p,now))) return <section>{back}
     <p role="alert">{t("Listing or quote changed. Select again.","商品或报价已变化，请重新选择")}</p>
   </section>
@@ -105,17 +108,24 @@ export function UnifiedStorefront({catalog,now,preview,orders}:{
     } catch { /* An unavailable preview must not leave a usable confirmation. */ }
     setScreen({selection,failed:true})
   }
+  if(!p) return <W08AssetDetail item={item}
+    back={()=>setScreen(null)} review={showPreview} canReview={item.nano!==null && item.row.state==="listed"}/>
+  return <CheckoutConfirm item={item} p={p} order={!!order} back={back} toggle={()=>setScreen({...screen,order:!order})}/>
+}
+
+// Both consumers are read-only. The standalone file receives only a non-routable demo view.
+type Confirmation=Pick<Preview,"orderId"|"recipient"|"reference"|"extraNano"|"totalNano"|"currency"|"expiresAt"> & {network:string}
+export function CheckoutConfirm({item,p,order,back,toggle}:{
+  item:DisplayItem;p:Confirmation;order:boolean;back:React.ReactNode;toggle:()=>void
+}){
+  const {t}=useLanguage()
   return <section className="mx-auto max-w-xl p-4">
     {back}
     <article className={panel}>
       <h1 className="mb-4 text-xl font-semibold">{order?t("Order preview","订单预览"):
-        p?t("Payment confirmation","付款确认"):t("Listing details","商品详情")}</h1>
+        t("Payment confirmation","付款确认")}</h1>
       <Summary item={item} full/>
-      {screen.failed && <p role="alert">{t("Preview unavailable","付款预览暂不可用")}</p>}
-      {!p ? <button type="button" data-preview className={action+" mt-5 w-full"}
-        disabled={item.nano===null || item.row.state!=="listed"} onClick={showPreview}>
-        {t("Review payment","查看付款确认")}</button> : <>
-        <dl className="my-5 space-y-2 text-sm">
+      <dl className="my-5 space-y-2 text-sm">
           {[
             [t("Order","订单号"),p.orderId],[t("Network","网络"),p.network],
             [t("Recipient","收款地址"),p.recipient],[t("Reference","交易凭证"),p.reference],
@@ -127,10 +137,9 @@ export function UnifiedStorefront({catalog,now,preview,orders}:{
         </dl>
         <p className="mb-4 text-sm text-amber-200">{t("Preview only. Do not transfer. Network fees are separate.",
           "仅供预览，请勿转账。网络费另计。")}</p>
-        <button type="button" data-order className="mb-4 text-sky-300" onClick={()=>setScreen({...screen,order:!order})}>
+        <button type="button" data-order className="mb-4 text-sky-300" onClick={toggle}>
           {order?t("Back to confirmation","返回付款确认"):t("View order","查看订单")}</button>
         <button type="button" data-payment disabled className={action+" w-full"}>{t("Payment disabled","暂未开放付款")}</button>
-      </>}
     </article>
   </section>
 }

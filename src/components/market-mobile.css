@@ -1,0 +1,272 @@
+.category-short {display:none;font-weight:inherit}
+.listing-left {
+  display:block;margin-top:2px;color:#9aabba;font-size:12px;line-height:1.35;font-weight:400;
+  font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+}
+/* Keep physical corners fixed in RTL. Each card is its own size container. */
+.gift-corners {position:absolute;inset:0;z-index:1;pointer-events:none}
+.gift-corners>* {
+  position:absolute;bottom:0;margin:4px;max-width:calc(100% - 8px);
+  padding:2px 4px 1px;background-color:rgba(0,0,0,.2);backdrop-filter:blur(25px);
+  border-radius:6px;color:white;font-size:clamp(7px,5cqi + 1px,12px);line-height:calc(1em + 2px);
+  font-weight:bold;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+}
+.gift-corners>span {left:0}
+.gift-corners>time {right:0}
+.gift-corners>span:not(:only-child) {max-width:calc(40% - 5px)}
+.gift-corners>span+time {max-width:calc(60% - 5px)}
+@media(min-width:768px){
+  .market-home table {table-layout:fixed}
+  .market-home table th:first-child {width:38%}
+  .market-home table th:nth-child(2) {width:25%}
+  .market-home table th:nth-child(3) {width:auto}
+  .market-home table th:last-child {width:64px}
+  .market-home table :is(th,td):first-child {text-align:left;overflow-wrap:anywhere}
+  .market-home table :is(th,td):is(:nth-child(2),:nth-child(3)) {
+    text-align:center;vertical-align:middle;padding-inline:8px;overflow-wrap:anywhere
+  }
+  .market-home table td:nth-child(2)>div {justify-content:center}
+  .market-home table td:nth-child(2) svg {flex:none}
+  .market-home table td:first-child a {max-width:100%}
+}
+/* Medium and small widths mount the same account drawer in the public header. */
+.market-compact {position:relative;flex-wrap:nowrap;padding:4px 12px}
+@media(max-width:767px){
+  .market-compact > a {transform:scale(.57);transform-origin:left center}
+}
+@media (width < 1240px) {
+  .phone-controls {display:flex;align-items:center;flex:none;gap:4px}
+  .phone-primary {
+    position:absolute;display:flex;align-items:center;width:max-content;gap:clamp(8px,2.6vw,16px);
+    transform-origin:left center;white-space:nowrap;font-size:clamp(12px,3.1vw,14px);font-weight:500
+  }
+  .phone-primary a {display:flex;align-items:center;min-height:44px}
+  @media(max-width:374px){
+    .market-compact > a {transform:scale(.54)}
+    .phone-primary {gap:7px;font-size:11.5px}
+  }
+  .account-open,.account-close {display:grid;place-items:center;width:42px;height:42px;color:#f4f8fc}
+  .account-open {margin-right:-8px;width:38px}
+  @media(max-width:359px){
+    .market-compact {padding-inline:7px}
+    .market-compact > a {transform:scale(.46)}
+    .phone-primary {gap:6px;font-size:11px}
+    .phone-controls .account-open {margin-right:-4px;width:34px}
+  }
+  .account-drawer {
+    position:fixed;inset:0 0 0 auto;margin:0;width:min(82vw,340px);height:100dvh;
+    max-height:none;max-width:none;padding:0;border:0;background:#1c222c;color:#f2f5f9;
+    overflow:hidden;box-shadow:-8px 0 30px #0002
+  }
+  html[dir=rtl] .account-drawer {direction:rtl}
+  .account-drawer::backdrop {background:rgb(0 0 0 / 58%)}
+  html:has(.account-drawer[open]),body:has(.account-drawer[open]) {overflow:hidden}
+  .drawer-scroll {
+    height:100%;box-sizing:border-box;display:flex;flex-direction:column;overflow:auto;
+    overscroll-behavior:contain;padding:calc(14px + env(safe-area-inset-top)) 16px calc(14px + env(safe-area-inset-bottom));
+    overflow-wrap:anywhere
+  }
+  .drawer-scroll > * {flex-shrink:0}
+  .account-close {position:absolute;right:5px;top:calc(7px + env(safe-area-inset-top));z-index:1;background:#1c222c;border-radius:50%}
+  .account-close:focus:not(:focus-visible) {outline:none}
+  .drawer-content {min-height:0;flex:1;overflow-y:auto;overscroll-behavior:contain}
+  .wallet-panel {padding-right:34px}
+  .wallet-panel > bdi {display:block;font-size:16px;font-weight:650;overflow-wrap:anywhere}
+  .wallet-panel > span {display:block;margin-top:3px;font-size:12px;color:#63bafa}
+  .wallet-panel .wallet-links {margin:16px -34px 0 0}
+  .wallet-links button,.drawer-platform a {display:flex;align-items:center;min-height:44px;padding:8px 0;gap:14px;font-size:15px}
+  .wallet-links svg,.drawer-platform svg {width:21px;height:21px;flex:none}
+  .drawer-platform {padding:6px 0 14px}
+  .wallet-panel + .drawer-platform {margin-top:14px}
+  .drawer-platform h2 {padding-right:34px;margin-bottom:9px;font-size:12px;line-height:20px;letter-spacing:.04em;text-transform:uppercase;font-weight:650;color:#9ba8b7}
+  .drawer-platform a:active {color:#63bafa}
+  /* Only the original verified wallet panel scrolls with the links. When
+     disconnected, dock its single connection control above Telegram. */
+  .drawer-content:not(:has(.wallet-panel)) {display:contents}
+  .drawer-content:not(:has(.wallet-panel)) .drawer-platform {order:-2;flex:1;min-height:60px;overflow-y:auto}
+  .drawer-hint {order:-1;color:#acb8c6;text-align:center;font-size:13px;line-height:1.5;padding:14px 2px}
+  .drawer-scroll:has(.wallet-panel,.telegram-account-trigger) .drawer-hint {display:none}
+  .drawer-scroll .fragment-connect-ton,.drawer-scroll .fragment-connect-telegram {width:100%;height:44px}
+  .drawer-telegram {padding-top:10px}
+  .drawer-telegram:has(.telegram-account-trigger) {margin-top:10px;border-top:1px solid #ffffff12}
+  .drawer-telegram .telegram-account-trigger {justify-content:flex-start;max-width:100%;background:transparent;padding-inline:0}
+  .drawer-telegram .telegram-account-trigger svg:last-child {margin-inline-start:auto}
+  .drawer-telegram #telegram-account-menu,.drawer-telegram [role=status] {top:auto;bottom:100%;max-width:100%;max-height:60dvh;overflow:auto}
+  @media (prefers-reduced-motion:no-preference) {
+    .account-drawer[open] {animation:market-enter .2s ease-out}
+    .account-drawer[open]::backdrop {animation:market-dim .2s ease-out}
+    @keyframes market-enter {from{transform:translateX(100%)}to{transform:none}}
+    @keyframes market-dim {from{opacity:0}to{opacity:1}}
+  }
+}
+/* Only the compact market layout. Keep the existing banner and its safe-area spacer. */
+@media (max-width:767px) {
+  [data-compact-market] > div:has(.market-home) {padding:0 10px 18px}
+  [data-compact-market] main:has(.market-home) {min-width:0}
+  .market-home {display:flex;flex-direction:column;gap:14px;min-width:0}
+  .market-home > *, .market-home .home-lookup > * {min-width:0;margin-block:0}
+  .market-home .home-lookup {display:contents}
+  .market-home .asset-categories {
+    order:-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;
+    margin-inline:-10px;padding:0;background:#212930;
+    position:sticky;top:calc(var(--market-header-offset,63px) - 12px);z-index:25
+  }
+  .market-home .asset-categories button {
+    display:flex;align-items:center;justify-content:center;position:relative;
+    min-width:0;width:100%;height:42px;padding:0;background:none;border:0;
+    border-radius:0;color:#93a1ad;text-align:center;white-space:nowrap;
+    font-size:var(--category-size,clamp(12px,3.26vw,15px));line-height:1.25;font-weight:650
+  }
+  .market-home .asset-categories button > span:first-child {flex:none;font-weight:inherit}
+  .market-home .asset-categories .category-full {display:none}
+  .market-home .asset-categories .category-short {display:inline}
+  .market-home .asset-categories .category-narrow {display:none;font-weight:inherit}
+  .market-home .asset-categories[data-narrow] .category-short:has(+ .category-narrow) {display:none}
+  .market-home .asset-categories[data-narrow] .category-narrow {display:inline}
+  .market-home .asset-categories button span+span {display:none}
+  .market-home .asset-categories [aria-pressed=true] {color:#fff}
+  .market-home .asset-categories [aria-pressed=true]::after {
+    content:"";position:absolute;inset:auto 0 0;margin-inline:auto;width:min(60%,60px);height:3px;border-radius:3px 3px 0 0;background:#2798e6
+  }
+  /* Compress only the empty announcement fallback. Scheduled hero content retains its own sizing. */
+  .market-home > div:first-child:not(:has(a)) {padding:12px 14px;min-height:0;border-radius:12px}
+  .market-home > div:first-child:not(:has(a)) :is(h1,p) {margin-top:4px}
+  .market-home > div:first-child:not(:has(a)) h1 {font-size:17px;line-height:1.32}
+  .market-home > div:first-child:not(:has(a)) p {font-size:12px;line-height:1.35}
+  .market-home #home-product-search {padding:9px 42px 9px 15px;font-size:16px;line-height:22px}
+  .market-home section > div:has(> .market-filters),.market-home .asset-toolbar {gap:8px;margin-bottom:10px}
+  .market-home .asset-toolbar > div {max-width:100%;gap:5px}
+  .market-home .asset-toolbar > div:last-child {margin-inline-start:auto}
+  .market-home .asset-toolbar a[href="/my-usernames"] {display:none}
+  .market-home .asset-toolbar [role=group] button,.market-home .market-filters [data-filter] {
+    min-height:34px;font-size:12px;padding:6px 8px;gap:4px;line-height:18px
+  }
+  .market-home .market-filters {gap:5px}
+  .market-home .market-filters svg {width:12px}
+  .market-home h2 {font-size:18px}
+  .market-home table {display:block;min-width:0;width:100%;text-align:start}
+  .market-home table :is(thead,tbody) {display:block}
+  .market-home table tr {
+    display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) 22px;
+    column-gap:7px;align-items:center;padding:8px 6px 8px 12px
+  }
+  .market-home table :is(th,td) {width:auto;padding:0;min-width:0;overflow-wrap:anywhere}
+  .market-home thead tr {font-size:12px}
+  .market-home table th:nth-child(3) {display:none}
+  .market-home table td:is(:first-child,:last-child) {grid-row:1 / span 2}
+  .market-home table td:last-child {grid-column:3;align-self:stretch}
+  .market-home table td:last-child a {width:100%;height:100%;min-height:34px}
+  .market-home table td:nth-child(2) {grid-column:2;grid-row:1;font-size:14px;line-height:19px}
+  .market-home table td:nth-child(2) div {gap:4px}
+  .market-home table td:nth-child(2) :is(span,small) {min-width:0;white-space:normal}
+  .market-home table td:nth-child(2) p {display:none}
+  .market-home table td:nth-child(3) {grid-column:2;grid-row:2;line-height:16px}
+  .market-home .listing-left {font-size:11px;margin-top:1px}
+  .market-home table td:nth-child(3) > span {font-size:11px;font-weight:500}
+  .market-home table td[data-routine] > span {display:none}
+  .market-home table td[data-routine]:not(:has(time)) {display:none}
+  .market-home table tr:has(td[data-routine]):not(:has(time)) td:nth-child(2) {grid-row:1 / span 2}
+  .market-home table td:first-child a {max-width:100%;font-size:14px}
+  .market-home table td:first-child a span:first-child {font-size:14px;line-height:19px}
+}
+
+@media(max-width:767px){
+  .gift-search-row {display:flex;align-items:center;gap:8px;position:relative;z-index:24}
+  .gift-search-row>div {flex:1}
+  .market-home .gift-search-row #home-product-search {padding-inline:12px 38px;font-size:14px}
+  .gift-collections {max-width:46%;flex:none}
+  .gift-collections summary {
+    list-style:none;display:flex;gap:8px;align-items:center;justify-content:space-between;
+    border-radius:8px;min-height:40px;padding:8px 10px;background:#242e37;font-weight:650;
+    color:white;font-size:clamp(11px,3.25vw,14px);cursor:pointer
+  }
+  .gift-collections summary::-webkit-details-marker {display:none}
+  .gift-collections summary span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .gift-collections summary svg {stroke:#91a8c0;stroke-width:2;fill:none;flex:none}
+  .gift-collections[open] summary {background:#248bd7}
+  .gift-collections[open] summary svg {stroke:white;transform:rotate(180deg)}
+  .gift-collections aside {
+    position:absolute;top:calc(100% + 6px);inset-inline-end:0;width:min(100%,310px);
+    border-radius:10px;padding:12px;background:#2d3944;box-shadow:0 6px 20px #070c1433;
+    max-height:50dvh;overflow:auto;overscroll-behavior:contain
+  }
+}
+.gift-browser{display:grid;min-width:0;gap:20px;grid-template-columns:clamp(205px,21%,240px) minmax(0,1fr)}
+.gift-browser>div{min-width:0}
+.gift-series{align-self:start;background:#202b34;color:#fff;border-radius:10px;overflow:hidden;font-size:14px}
+.gift-series button,.gift-series p{display:flex;align-items:center;gap:10px;width:100%;padding:10px 16px;text-align:start;line-height:20px}
+.gift-series button{cursor:pointer}
+.gift-series :is(bdi,span,strong){overflow-wrap:anywhere}
+.gift-series :is(small,.gift-toggle span){margin-inline-start:auto;font-size:13px;color:#b9c8d5}
+.gift-toggle{background:#293641}
+.gift-toggle svg{flex:none;stroke:#adbfce;stroke-width:2;fill:none}
+.gift-toggle[aria-expanded=true] svg{transform:rotate(180deg)}
+.gift-series input{width:100%;border:0;background:#1c262f;padding:11px 16px;color:#fff}
+.gift-series :focus-visible{outline:2px solid #53c8ff;outline-offset:-2px}
+.gift-choices{max-height:min(65dvh,560px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.gift-choices button:hover{background:#293641}
+.gift-choices button[aria-pressed=true]{background:#248bda}
+.gift-choices button[aria-pressed=true] small{color:#eef3fa}
+.gift-choices img{border-radius:5px;flex:none}
+/* Keep the last row at the same width as the first without placeholder nodes. */
+.gift-grid{--size:168px;--space:12px;display:flex;flex-wrap:wrap;gap:var(--space);width:100%;min-width:0}
+.gift-grid>.gift-tile{flex:0 0 calc((100% + var(--space)) / var(--columns,1) - var(--space) - .01px)}
+.gift-tile{display:flex;flex-direction:column;min-width:0;overflow:hidden;border-radius:10px;background:#202b34;color:white;container-type:inline-size;text-align:center}
+.gift-square{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:1;overflow:hidden;background:#1b2028}
+.gift-square img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.gift-name{padding:8px 5px 20px;overflow-wrap:anywhere;color:#b9c8d5;font-size:clamp(11px,9cqi,14px)}
+.gift-tile h2{display:flex;justify-content:center;gap:4px;padding:9px 5px 0;line-height:1.3;font-size:clamp(12px,7.4cqi,15px);font-weight:650}
+.gift-tile h2 bdi:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gift-tile h2 bdi:last-child{flex:none}
+.gift-tile .listing-left{margin:3px 5px 0;color:#adbfce}
+.gift-foot{flex:1;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:3px 6px;padding:8px 4px 10px;overflow-wrap:anywhere;font-weight:650}
+.gift-price{display:flex;align-items:center;min-width:0;gap:4px;font-size:clamp(11px,9cqi,15px);font-variant-numeric:tabular-nums}
+.gift-price img{flex:none;width:1em;height:1em}
+.gift-state{color:#69e5a3;background:#2ec88026;border-radius:5px;padding:3px 5px;font-size:clamp(9px,7.7cqi,12px);line-height:1.25}
+.gift-tile:is([data-status=sold],[data-status=unavailable]) .gift-state{color:#ff8890;background:#ff586228}
+@media(min-width:768px){
+  .gift-grid{align-items:stretch}
+  .gift-tile .gift-foot{flex:none;margin-top:auto}
+}
+@media(max-width:767px){
+  .gift-browser{display:block}
+  .gift-collections aside.gift-series{padding:0;background:#202b34}
+  .gift-collections aside input{font-size:16px}
+  .gift-grid{--size:110px;--space:5px}
+  .gift-foot{padding:5px 2px;min-height:34px;gap:2px 4px}
+  .gift-state{padding:3px}
+}
+
+/* Mobile numbers and off-chain tools only. Full option names stay in the menus. */
+.mf-caption > span:last-child {display:none}
+@media(max-width:767px){
+  .market-home[data-tool-fit] {
+    --tool-pad:8px;--tool-size:12px;--tool-gap:5px;--tool-arrow:12px;--tool-title:17px
+  }
+  .market-home[data-tool-fit=slim] {
+    --tool-pad:5px;--tool-size:11.5px;--tool-gap:4px;--tool-arrow:10px;--tool-title:16px
+  }
+  .market-home[data-tool-fit=brief] {
+    --tool-pad:6px;--tool-gap:4px;--tool-arrow:11px;--tool-title:16px
+  }
+  .market-home:is([data-tool-fit=dense],[data-tool-fit=tight]) {
+    --tool-pad:4px;--tool-size:11px;--tool-gap:3px;--tool-arrow:10px;--tool-title:15px
+  }
+  .market-home[data-tool-fit=tight] {--tool-pad:3px}
+  .market-home:is([data-tool-fit=brief],[data-tool-fit=tight],[data-tool-fit=wrap]) .mf-caption > span:first-child {display:none}
+  .market-home:is([data-tool-fit=brief],[data-tool-fit=tight],[data-tool-fit=wrap]) .mf-caption > span:last-child {display:inline}
+  .market-home[data-tool-fit] :is(.number-tools,.asset-toolbar) {gap:6px}
+  .market-home[data-tool-fit] .number-tools h2 {font-size:var(--tool-title);width:max-content;max-width:100%}
+  .market-home[data-tool-fit] :is(.market-filters,.asset-toolbar > [role=group]) {gap:var(--tool-gap)}
+  .market-home[data-tool-fit] :is(.asset-toolbar [role=group] button,.market-filters [data-filter]){
+    width:max-content;min-width:34px;min-height:34px;line-height:18px;gap:3px;
+    font-size:var(--tool-size);padding-inline:var(--tool-pad)
+  }
+  .market-home[data-tool-fit] .market-filters [data-filter] svg {width:var(--tool-arrow)}
+  .market-home[data-tool-fit] .market-filters .mf-field {flex:none}
+  .market-home[data-tool-fit] .number-search-row {display:flex;align-items:center;gap:8px;margin-bottom:0}
+  .number-search-row > div:first-child {flex:1}
+  .market-home[data-tool-fit] .number-search-row .market-filters button[data-filter] {min-height:42px}
+  .market-home .number-search-row #home-product-search {padding-inline:12px 72px;font-size:15px}
+  .number-search-row #home-product-search + button {inset-inline:auto 0}
+}

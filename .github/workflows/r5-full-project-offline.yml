@@ -54,7 +54,7 @@ jobs:
         run: bash tests/r5-revocation-candidate/run-browser-offline.sh w04
       - name: W08 trusted catalog, order reads and legacy compatibility (offline)
         run: |
-          bash tests/r5-revocation-candidate/run-offline.sh node node_modules/typescript/bin/tsc --noEmit --ignoreConfig --allowJs --allowImportingTsExtensions --target es2023 --module esnext --skipLibCheck --types vite/client --jsx react-jsx supabase/functions/_shared/w08-storefront-read.ts supabase/functions/_shared/w08-storefront-session.ts preview/w08/OwnerPreview.tsx
+          bash tests/r5-revocation-candidate/run-offline.sh node node_modules/typescript/bin/tsc --noEmit --ignoreConfig --allowJs --allowImportingTsExtensions --target es2023 --module esnext --skipLibCheck --types vite/client --jsx react-jsx supabase/functions/_shared/w08-storefront-read.ts supabase/functions/_shared/w08-storefront-session.ts supabase/functions/_shared/w08-manual-history.ts preview/w08/OwnerPreview.tsx preview/market/App.tsx
           bash tests/r5-revocation-candidate/run-offline.sh node --experimental-strip-types --test tests/w08/*.test.mjs
       - name: W08 mixed storefront desktop and mobile (synthetic offline)
         run: bash tests/r5-revocation-candidate/run-browser-offline.sh w08
@@ -161,7 +161,8 @@ jobs:
           python3 tests/w07/postgres-orders.test.py | tee "$RUNNER_TEMP/w07-orders.log"
           test "$(grep -c '^PASS W07 ' "$RUNNER_TEMP/w07-orders.log")" = 4
           psql -X -v ON_ERROR_STOP=1 -f tests/w08/postgres-storefront.test.sql 2>&1 | tee "$RUNNER_TEMP/w08-read.log"
-          test "$(grep -c 'NOTICE:  PASS W08 ' "$RUNNER_TEMP/w08-read.log")" = 3
+          test "$(grep -c 'NOTICE:  PASS W08 ' "$RUNNER_TEMP/w08-read.log")" = 4
+          python3 tests/w08/postgres-manual-history.test.py
   dependency-and-release:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

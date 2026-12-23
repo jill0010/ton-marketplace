@@ -1,3 +1,4 @@
+import {BackArrow} from "../components/BackArrow"
 import {useEffect,useRef,useState} from "react"
 import {createRoot} from "react-dom/client"
 import {pages,isPage,isLocale,tr,label,hints,errorKeys,type Page,type Locale} from "./copy"
@@ -296,7 +297,7 @@ function MiniApp(){
   </dialog>}
   <section aria-label={t(titleKey)} className="mini-body">
    {showAccount&&accountPanel&&data?<AccountPanel key={accountPanel.view+":"+accountPanel.item} selection={accountPanel} page={page} lang={lang} endpoint={endpoint} apiKey={key} initData={init.current} expiresAt={data.expiresAt} allowed={allowed} onBack={()=>setAccountPanel(null)} onWallet={()=>openAccount("wallet")} onSite={openSite} onInvalid={invalidAccount} onTransportChange={setWalletTransport} onLanguage={setLang} openTelegramLink={app?.openTelegramLink?(url=>app.openTelegramLink?.(url)):undefined}/>:launchOpen&&data&&verified?<LaunchPreview endpoint={endpoint} apiKey={key} initData={init.current} expiresAt={data.expiresAt} lang={lang} onBack={()=>setLaunchDismissed(true)}/>:<>
-   {detail?<div className="mini-detail-toolbar"><button className="mini-plain mini-back" onClick={()=>setDetail(null)}><span aria-hidden="true" className="mini-back-arrow">‹</span> {t("back")}</button>{detailSource&&<button className="mini-plain" disabled={detailBusy} onClick={()=>runDetail("read")}>{t("refresh")}</button>}</div>:<>
+   {detail?<div className="mini-detail-toolbar"><button className="mini-plain mini-back" onClick={()=>setDetail(null)}><BackArrow className="mini-back-arrow"/> {t("back")}</button>{detailSource&&<button className="mini-plain" disabled={detailBusy} onClick={()=>runDetail("read")}>{t("refresh")}</button>}</div>:<>
     <div className="mini-heading"><h1>{t(titleKey)}</h1>{data&&<button className="mini-plain" onClick={refresh}>{t("refresh")}</button>}</div>
     <p className="mini-hint">{t(browsing?"catalogHint":hints[page])}</p>
     {accountReady&&verified&&data&&(page==="assets"||page==="store")&&<div className="mini-management"><button className="mini-plain" onClick={()=>openAccount("manage")}>{t(page==="assets"?"manageAssets":"manageStore")}</button></div>}

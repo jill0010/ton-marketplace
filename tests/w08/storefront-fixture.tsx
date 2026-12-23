@@ -2,6 +2,9 @@ import { createRoot } from "react-dom/client"
 import { flushSync } from "react-dom"
 import { LanguageContext } from "../../src/lib/language-context"
 import { UnifiedStorefront } from "../../src/components/UnifiedStorefront"
+import { OffchainMarketFrame } from "../../src/components/OffchainMarketFrame"
+import { PeerFields, Price } from "../../src/components/UsernameDetail"
+import { displayNano, publicPeerHandle } from "../../src/lib/username-view"
 import { kinds, catalogView, publicListing, customerListing, matchesPreview,
   type Listing, type Catalog, type Selection, type Preview } from "../../src/lib/unified-storefront"
 import "../../src/index.css"
@@ -45,10 +48,27 @@ function shape(q:string) {
   const el=get(q)
   check(document.documentElement.scrollWidth<=innerWidth,"overflow "+q)
   check(!/托管|直收|官方|escrow|never-render/i.test(document.body.innerText),"route leak")
+  check(!/USDT|1\.000000\b/.test(document.body.innerText),"private pricing display")
   return [el.getBoundingClientRect().width,...[el,...el.querySelectorAll("*")].map(n=>n.tagName+"."+n.className)].join("|")
 }
 function run(){
   let root=createRoot(get("#root"))
+  const handle=publicPeerHandle("channel","Channel_42")!
+  flushSync(()=>root.render(
+    <LanguageContext.Provider value={{language:"en",setLanguage:()=>{},t:en=>en}}>
+      <OffchainMarketFrame variant="offchain" mobile={innerWidth<768} goBack={()=>{}} backText="Back"
+        title={handle} status={null} subscribe={null} countdown={null} auxiliary={null} history={null}
+        fields={<PeerFields peer={{kind:"channel",ownership:"unknown",status:"sale",plainShare:true}} handle={handle}/>}
+        price={<Price amount={displayNano("9007199254.740993001")!} unit/>}
+        actions={<details><summary>Prepare purchase</summary></details>}/>
+    </LanguageContext.Provider>))
+  check(get(".ud-fields bdi").innerText==="@Channel_42","public handle")
+  check(get(".ud-fields").innerText.includes("Unknown")&&get("[data-proof]").innerText==="Unverified","no invented proof or count")
+  check(get(".ud-value").textContent==="9,007,199,254.740993001 GRAM","exact long amount")
+  const warning=get('.ud-actions [role="status"]')
+  check(warning.offsetHeight>0&&warning.innerText.includes("Payment and delivery are disabled. Do not transfer funds or ownership."),"visible transfer warning")
+  click(".ud-actions summary")
+  check(warning.offsetHeight>0,"warning while preparing")
   const render=(data:Catalog=catalog,now=100,read=preview,history=false)=>flushSync(()=>root.render(
     <LanguageContext.Provider value={{language:"zh",setLanguage:()=>{},t:(_,zh)=>zh}}>
       <UnifiedStorefront catalog={data} now={now} preview={read} orders={history?[
@@ -67,7 +87,14 @@ function run(){
       const steps=[shape(card(id))]
       click(card(id))
       steps.push(shape("article"))
-      check(get("h1").innerText==="商品详情","detail")
+      check(get("article").dataset.asset===kind && !!get("h1").innerText,"detail identity")
+      check(get('[aria-label="价格"]').innerText.includes("出售价格") &&
+        get('[aria-label="资产资料"]').innerText.includes("资产资料") &&
+        get('[aria-label="所有权历史"]').innerText.includes("本站可信交易历史"),"off-chain frame")
+      const box=(s:string)=>get(s).getBoundingClientRect()
+      const price=box('[aria-label="价格"]'),info=box('[aria-label="资产资料"]'),action=box('[aria-label="交易操作"]')
+      check(innerWidth<640?price.bottom<=action.top && action.bottom<=info.top:
+        price.right<=info.left && price.top===info.top && price.bottom<=action.top,"detail placement")
       click("[data-preview]")
       steps.push(shape("article"))
       check(get("h1").innerText==="付款确认" && get("[data-payment]").matches(":disabled"),"payment hold")
@@ -75,7 +102,7 @@ function run(){
       const total=i===0?(id==="a0"?"0.533333334":"0.333333334"):(expected.extraNano==="0"?"2":"2.2")
       for(const field of [expected.orderId,expected.network,expected.recipient,expected.reference,
         total+" GRAM",expected.extraNano==="0"?"0 GRAM":"0.2 GRAM"]) check(fields.includes(field),"missing "+field)
-      if(!i) check(get("article").innerText.includes("1.000000 USDT"),"anchor")
+      if(!i) check(get("article").innerText.includes("0.333333334 GRAM"),"converted price")
       click("[data-order]")
       steps.push(shape("article"))
       check(get("h1").innerText==="订单预览" && get("article").innerText.includes(expected.orderId),"order")
