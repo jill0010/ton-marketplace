@@ -3,7 +3,8 @@ import assert from "node:assert/strict"
 import {fixture,id} from "./reader-source.mjs"
 import {gram} from "../../src/lib/unified-storefront.ts"
 import {initialFilters} from "../../src/lib/market-filters.ts"
-import {productLink,readCatalog,readItem,samePrice,selectionFor,peerPage} from "../../src/lib/storefront-reader.ts"
+import {productLink,loadCatalog,readCatalog,readItem,readWithDeadline,samePrice,selectionFor,peerPage} from "../../src/lib/storefront-reader.ts"
+import {observeOffchainCatalog,offchainCatalogChangeKey,offchainInventoryTotal} from "../../src/lib/offchain-asset-selection.ts"
 import {priceOfficial} from "../../supabase/functions/_shared/w06-official-quotes.ts"
 const project=async f=>readCatalog((await f.read({action:"catalog"})).catalog)
 const sale={productId:id(1),version:3}
@@ -41,6 +42,81 @@ test("W06 rounding, source repricing, stale observation and fixed fallback isola
   assert.equal(samePrice(stale,stale),false)
   assert.equal((await project(f)).products.find(x=>x.id===id(2)).readGram,"4288")
   assert.equal((await project(f)).products.find(x=>x.id===id(7)).readGram,null)
+})
+test("in-flight time counts towards the same quote deadline through confirmation",async t=>{
+  let ms=0
+  t.mock.method(performance,"now",()=>ms)
+  const f=fixture()
+  f.rate.expiresAt=f.now+2
+  const review=(delay,key=sale)=>readWithDeadline(async()=>{
+    const {item,now}=await readItem(f.read,key,false)
+    ms+=delay
+    return {value:item,now,until:item.observation?.validUntil}
+  })
+  const live=await review(1500)
+  assert.ok(live.current().nano)
+  ms+=500
+  assert.equal(live.current(),null)
+  assert.equal((await review(2000)).current(),null)
+  assert.equal((await review(2400)).current(),null)
+  assert.equal((await review(3000,{productId:id(2),version:3})).current().nano,4288000000000n)
+})
+test("expired mixed catalog retains inventory, strips only stale anchored amounts and does not poll",async t=>{
+  let ms=0
+  t.mock.method(performance,"now",()=>ms)
+  const f=fixture()
+  f.rate.expiresAt=f.now+1
+  const response=await readWithDeadline(()=>loadCatalog(async q=>{
+    const r=await f.read(q)
+    ms+=1650
+    return r
+  }))
+  const {products,peers}=response.current()
+  assert.equal(response.subscribe,undefined)
+  assert.equal(peers.length,4)
+  assert.equal(products.length,6)
+  assert.equal(products.find(p=>p.id===id(1)).readGram,null)
+  assert.equal(products.find(p=>p.id===id(2)).readGram,"4288")
+  assert.equal(peers.find(p=>p.username==="design_planet").price_nano,null)
+  assert.equal(peers.find(p=>p.username==="sample_channel_0").price_nano,"528000000000")
+})
+test("case-insensitive peer collisions block both old links, including a conflict introduced after selection",async()=>{
+  for(const [index,username] of [[3,"DESIGN_PLANET"],[4,"SAMPLE_CHANNEL_0"]]){
+    const f=fixture(), {peers}=await project(f)
+    const customer=f.customers[index]
+    const official=peers.find(p=>p.username===username.toLowerCase()).selection
+    const keys=[customer.key,official]
+    for(const key of keys)await readItem(f.read,key,true)
+    customer.peer.username=username
+    assert.deepEqual(await f.read({action:"catalog"}),{action:"hold"})
+    for(const key of keys){
+      assert.deepEqual(await f.read({action:"detail",...key}),{action:"hold"})
+      await assert.rejects(readItem(f.read,key,true),/Unavailable/)
+    }
+    assert.ok((await readItem(f.read,sale,false)).item.nano)
+    customer.peer.reserved=true
+    assert.ok((await readItem(f.read,official,true)).item.nano)
+    await assert.rejects(readItem(f.read,customer.key,true))
+  }
+})
+test("cross-tab removal refreshes the full count, filtered rows and old detail eligibility",async t=>{
+  globalThis.window=new EventTarget()
+  globalThis.document=Object.assign(new EventTarget(),{visibilityState:"visible"})
+  const f=fixture()
+  let next=project(f)
+  const stop=observeOffchainCatalog(()=>{next=project(f)})
+  t.after(()=>{stop();delete globalThis.document;delete globalThis.window})
+  const filtered=s=>peerPage(s.peers,s.market,"peers","@sample_group_3",initialFilters,0)
+  const before=await next
+  assert.equal(offchainInventoryTotal(before,null),4)
+  const key=filtered(before).items[0].selection
+  f.customers.pop()
+  window.dispatchEvent(Object.assign(new Event("storage"),{key:offchainCatalogChangeKey}))
+  const after=await next
+  assert.deepEqual(f.actions,["catalog","catalog"])
+  assert.equal(offchainInventoryTotal(after,4),3)
+  assert.equal(filtered(after).matched,0)
+  await assert.rejects(readItem(f.read,key,true))
 })
 test("no fallback on stale selection, route collision, ambiguous peer or closed Bot",async()=>{
   const f=fixture()

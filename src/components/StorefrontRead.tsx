@@ -1,8 +1,8 @@
 import {useEffect,useState,type ReactNode} from "react"
 import {useLocation,useNavigate,useParams} from "react-router-dom"
-import {readCatalog,readItem,samePrice,selectionFor,versionParam,type StorefrontRead,type ProjectedCatalog} from "../lib/storefront-reader"
+import {loadCatalog,readItem,readWithDeadline,samePrice,selectionFor,versionParam,type TimedRead,type StorefrontRead,type ProjectedCatalog} from "../lib/storefront-reader"
 import {titleFor,type DisplayItem,type Selection} from "../lib/unified-storefront"
-import {clockFor} from "../lib/market-clock"
+import {observeOffchainCatalog} from "../lib/offchain-asset-selection"
 import {useLanguage} from "../lib/useLanguage"
 import {usernameCopy} from "../lib/username-copy"
 import {BackArrow} from "./BackArrow"
@@ -14,44 +14,38 @@ export type {StorefrontRead}
 // A reader belongs to one authenticated scope. Changing or losing the
 // principal replaces the reader and masks the previous result synchronously.
 type Props={read:StorefrontRead}
-type Timed={now:number;until?:number}
-async function catalog(read:StorefrontRead){
-  const r=await read({action:"catalog"})
-  if(r.action!=="catalog")throw Error()
-  return {data:readCatalog(r.catalog),now:r.catalog.now,until:r.catalog.rate?.validUntil}
-}
 async function history(read:StorefrontRead){
   const r=await read({action:"orders"})
   if(r.action!=="orders")throw Error()
-  return {orders:r.orders}
+  return {value:r.orders}
 }
-function useRead<T extends Partial<Timed> & object>(read:StorefrontRead,load:(source:StorefrontRead)=>Promise<T>){
+function useRead<T>(read:StorefrontRead,load:(source:StorefrontRead)=>Promise<TimedRead<T>>,watchListings=false){
   const [revision,reload]=useState(0)
-  const [state,set]=useState<{read:StorefrontRead;revision:number;result:T|null}>()
+  const [state,set]=useState<{read:StorefrontRead;revision:number;current:()=>T|null}>()
   useEffect(()=>{
     let active=true
     let stop:(()=>void)|undefined
     const refresh=()=>reload(n=>n+1)
     const resume=()=>{if(!document.hidden)refresh()}
-    document.addEventListener("visibilitychange",resume)
+    const unsubscribe=watchListings?observeOffchainCatalog(refresh):undefined
+    if(!watchListings)document.addEventListener("visibilitychange",resume)
     window.addEventListener("pageshow",refresh)
-    void load(read).then(result=>{
+    void readWithDeadline(()=>load(read)).then(({current,subscribe})=>{
       if(!active)return
-      if(result.until!==undefined&&result.now!==undefined){
-        if(result.until<=result.now)throw Error()
-        const clock=clockFor({now:result.now}),until=result.until
-        stop=clock.subscribe(()=>{if(clock.read()>=until)refresh()})
-      }
-      set({read,revision,result})
-    }).catch(()=>{if(active)set({read,revision,result:null})})
+      stop=subscribe?.(refresh)
+      set({read,revision,current})
+    }).catch(()=>{if(active)set({read,revision,current:()=>null})})
     return ()=>{
       active=false
       stop?.()
+      unsubscribe?.()
       document.removeEventListener("visibilitychange",resume)
       window.removeEventListener("pageshow",refresh)
     }
-  },[read,revision,load])
-  return {revision,result:state?.read===read&&state.revision===revision?state.result:undefined,reload:()=>reload(n=>n+1)}
+  },[read,revision,load,watchListings])
+  // A React render can be deferred past the deadline even after a timely response.
+  const result=state?.read===read&&state.revision===revision?state.current():undefined
+  return {revision,result,reload:()=>reload(n=>n+1)}
 }
 function Wait({failed,retry}:{failed:boolean;retry:()=>void}){
   const {t}=useLanguage()
@@ -60,12 +54,12 @@ function Wait({failed,retry}:{failed:boolean;retry:()=>void}){
   </section>
 }
 export function SnapshotCatalog({read,children}:Props & {children:(data:ProjectedCatalog)=>ReactNode}){
-  const {result,reload}=useRead(read,catalog)
-  return result?children(result.data):<Wait failed={result===null} retry={reload}/>
+  const {result,reload}=useRead(read,loadCatalog,true)
+  return result?children(result):<Wait failed={result===null} retry={reload}/>
 }
 export function SnapshotOrders({read}:Props){
   const {result,reload}=useRead(read,history)
-  return result?<section className="mx-auto max-w-3xl px-4 py-6"><BuyerHistory orders={result.orders}/></section>:
+  return result?<section className="mx-auto max-w-3xl px-4 py-6"><BuyerHistory orders={result}/></section>:
     <Wait failed={result===null} retry={reload}/>
 }
 export function DetailEntry({read,peer,children}:{read?:StorefrontRead;peer:boolean;children:ReactNode}){
@@ -87,9 +81,9 @@ function VersionedDetail({read,peer,selection}:Props & {peer:boolean;selection:S
   // The keyed parent remounts the detail on product, version or route changes.
   const [load]=useState(()=>async (source:StorefrontRead)=>{
     const {item,now}=await readItem(source,selection,peer)
-    return {item,now,until:item.nano===null?undefined:item.observation?.validUntil}
+    return {value:{item,now},now,until:item.nano===null?undefined:item.observation?.validUntil}
   })
-  const {result,reload,revision}=useRead(read,load)
+  const {result,reload,revision}=useRead(read,load,true)
   const [intent,setIntent]=useState<{read:StorefrontRead;previous:DisplayItem;revision:number}>()
   if(!result||result.item.nano===null)return <Wait failed={result!==undefined} retry={reload}/>
   const pending=intent?.read===read&&intent.revision===revision

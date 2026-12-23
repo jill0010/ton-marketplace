@@ -2,6 +2,7 @@ import {catalogView, gram, type Catalog, type DisplayItem, type Listing, type Or
   type Selection} from "./unified-storefront.ts"
 import {filterMarket, matchesAssetTab, type MarketFact, type MarketFilters, type MarketSnapshot} from "./market-filters.ts"
 import {marketPageSize} from "./offchain-asset-selection.ts"
+import {createMarketClock} from "./market-clock.ts"
 import {publicPeerHandle} from "./username-view.ts"
 import type {Product} from "../types/product.ts"
 
@@ -13,6 +14,32 @@ type Response = {action:"hold"} | {action:"catalog";catalog:Catalog & {now:numbe
   {action:"detail";item:Listing;now:number;rate:Catalog["rate"]} |
   {action:"orders";orders:readonly OrderSummary[]} | {action:"order";order:OrderSummary}
 export type StorefrontRead = (request:Request)=>Promise<Response>
+
+// Start the monotonic clock before dispatch. Time in flight consumes the W06
+// validity window, never extends it. Untimed reads do not start a timer.
+export type TimedRead<T>={value:T;now?:number;until?:number;withoutRate?:()=>T}
+export async function readWithDeadline<T>(load:()=>Promise<TimedRead<T>>){
+  const elapsed=createMarketClock(0)
+  const {value,now,until,withoutRate}=await load()
+  if(until===undefined)return {current:()=>value}
+  if(now===undefined||!Number.isSafeInteger(now)||!Number.isSafeInteger(until))throw Error("Unavailable")
+  const expired=()=>elapsed.read()>=until-now
+  if(expired()){
+    const fallback=withoutRate?.()??null
+    return {current:()=>fallback}
+  }
+  return {current:()=>expired()?null:value,
+    subscribe:(refresh:()=>void)=>elapsed.subscribe(()=>{if(expired())refresh()})}
+}
+
+export async function loadCatalog(read:StorefrontRead){
+  const r=await read({action:"catalog"})
+  if(r.action!=="catalog")throw Error("Unavailable")
+  const {catalog}=r
+  // Expiry invalidates anchored amounts, not inventory or fixed GRAM listings.
+  return {value:readCatalog(catalog),now:catalog.now,until:catalog.rate?.validUntil,
+    withoutRate:()=>readCatalog({...catalog,rate:null})}
+}
 
 export type CardProduct = Product | (Pick<Product,"id"|"title"|"subtitle"|"type"|"createdAt"|"status"|"listingMode"|"imageUrl"> &
   {readVersion:number; readGram:string|null})

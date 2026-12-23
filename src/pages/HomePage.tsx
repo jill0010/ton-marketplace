@@ -14,7 +14,7 @@ import { ProductCard } from "../components/ProductCard"
 import { GramTokenMark } from "../components/GramTokenMark"
 import { OffchainHomeListings, type OffchainCatalogStatus } from "../components/OffchainHomeListings"
 import { unifiedOffchainCatalog, type UnifiedMarketListing } from "../lib/offchain-market"
-import { assetFilter, marketPageFromSnapshot, offchainCatalogChangeKey, type OffchainCatalogPage } from "../lib/offchain-asset-selection"
+import { assetFilter, marketPageFromSnapshot, observeOffchainCatalog, offchainInventoryTotal, type OffchainCatalogPage } from "../lib/offchain-asset-selection"
 import { getCachedListedProducts, getListedProducts } from "../services/products"
 import { useLanguage } from "../lib/useLanguage"
 import { formatTelegramNumber } from "../lib/formatTelegramNumber"
@@ -97,7 +97,8 @@ function HomeViewPage({market:source,gifts,snapshot}:HomeProps & {snapshot?:Proj
   const offchainRevision = peerRefresh + "/" + peerExpiry
   const [offchainBase,setOffchainBase] = useState<OffchainPage|null>(null)
   const [offchainBaseStatus,setOffchainBaseStatus] = useState<OffchainCatalogStatus>("loading")
-  const [offchainTotal,setOffchainTotal] = useState<number|null>(snapshot?.peers.length??null)
+  const [legacyTotal,setOffchainTotal] = useState<number|null>(null)
+  const offchainTotal=offchainInventoryTotal(snapshot,legacyTotal)
   const [offchainRefreshing,setOffchainRefreshing] = useState(!snapshot)
   const offchainLastRead = useRef(0)
   const [offchainRemote,setOffchainRemote] = useState<{key:string;status:OffchainCatalogStatus;page:OffchainPage|null}|null>(null)
@@ -258,21 +259,9 @@ function HomeViewPage({market:source,gifts,snapshot}:HomeProps & {snapshot?:Proj
   },[offchainSelected,localOffchainPage,marketOffset])
 
   useEffect(() => {
-    const refresh = () => {
-      if (document.visibilityState === "visible") setOffchainRevision(v => v + 1)
-    }
-    const publicationChanged = (event:StorageEvent) => {
-      if(event.key===offchainCatalogChangeKey)refresh()
-    }
-    document.addEventListener("visibilitychange",refresh)
-    window.addEventListener("online",refresh)
-    window.addEventListener("storage",publicationChanged)
-    return () => {
-      document.removeEventListener("visibilitychange",refresh)
-      window.removeEventListener("online",refresh)
-      window.removeEventListener("storage",publicationChanged)
-    }
-  }, [])
+    // SnapshotCatalog owns invalidation while its reader is mounted, including in-flight reads.
+    if(!snapshot)return observeOffchainCatalog(()=>setOffchainRevision(v=>v+1))
+  }, [snapshot])
 
   const copy=usernameCopy(language)
   const [collapsed,collapse]=useState(false)
@@ -456,7 +445,7 @@ function HomeViewPage({market:source,gifts,snapshot}:HomeProps & {snapshot?:Proj
 
         <MarketCategories selectedType={selectedType} selectCategory={selectCategory} countText={category=>{
             const isOffchain=category === "offchain"
-            const count = isOffchain ? snapshot?.peers.length ?? offchainTotal ?? 0 : products.filter(item => item.type === category).length
+            const count = isOffchain ? offchainTotal ?? 0 : products.filter(item => item.type === category).length
             const countLoading = isOffchain ? offchainTotal === null && offchainBaseStatus === "loading" : loading
             const countAvailable = isOffchain ? offchainTotal !== null : hasCatalog
             const formattedCount = new Intl.NumberFormat(language).format(count)
