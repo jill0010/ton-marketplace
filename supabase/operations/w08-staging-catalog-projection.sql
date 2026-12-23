@@ -70,6 +70,31 @@ GRANT EXECUTE ON FUNCTION w08_private.catalog(jsonb),w08_private.eligible(text),
  w04_official_private.check_inventory(w04_official_private.evidence)
  TO w08_staging_projection;
 
+-- Bind the installed predicates, owner IDs and RLS flags to this function,
+-- not to a caller-settable session value. A restore needs fresh review.
+DO $install$
+DECLARE fingerprint text; before_edges jsonb; after_edges jsonb;
+BEGIN
+ -- The installer must not auto-inherit either new role. The five legacy
+ -- relations and all new policy targets must already enforce row security.
+ IF current_user<>session_user
+ OR EXISTS(SELECT FROM pg_roles WHERE rolname=current_user AND (rolsuper OR rolbypassrls))
+ OR EXISTS(SELECT FROM pg_auth_members
+    WHERE (roleid IN ('w08_staging_projection'::regrole,'w08_staging_reader'::regrole)
+      AND NOT(member=current_user::regrole AND admin_option AND NOT inherit_option AND NOT set_option))
+       OR member IN ('w08_staging_projection'::regrole,'w08_staging_reader'::regrole))
+ OR EXISTS(SELECT FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid
+    WHERE p.polroles=ARRAY['w08_staging_projection'::regrole::oid] AND NOT c.relrowsecurity)
+ OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid='public.telegram_nft_collection_allowlist'::regclass)
+ THEN RAISE EXCEPTION 'W08_INSTALL_HOLD'; END IF;
+ fingerprint:=(SELECT encode(sha256(convert_to(string_agg(
+      concat_ws('|',c.oid,c.relowner,c.relrowsecurity,p.polname,p.polcmd,p.polroles,
+        p.polpermissive,p.polqual),',' ORDER BY p.oid),'UTF8')),'hex')
+    FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid
+    WHERE p.polroles=ARRAY['w08_staging_projection'::regrole::oid]);
+ IF fingerprint IS NULL OR fingerprint !~ '^[0-9a-f]{64}$' THEN RAISE EXCEPTION 'W08_INSTALL_HOLD'; END IF;
+ -- Inline one quoted literal. No custom GUC, parameter grant or session fallback.
+ EXECUTE format($definition$
 CREATE FUNCTION w08_staging.catalog() RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path='' SET row_security=on AS $$
 DECLARE rel regclass; r w08_staging.release; cutoff bigint; item jsonb; ts bigint;
@@ -85,7 +110,7 @@ BEGIN
         p.polpermissive,p.polqual),',' ORDER BY p.oid),'UTF8')),'hex')
     FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid
     WHERE p.polroles=ARRAY['w08_staging_projection'::regrole::oid])
-    IS DISTINCT FROM current_setting('w08.policy_digest',true) THEN RAISE EXCEPTION 'W08_HOLD'; END IF;
+    IS DISTINCT FROM %L THEN RAISE EXCEPTION 'W08_HOLD'; END IF;
  -- A filtered-out conflict or price revision must never look like absence.
  FOREACH rel IN ARRAY ARRAY['public.products','public.v4_offchain_channels',
    'v4_channel_admin_private.asset_intake','v4_channel_admin_private.asset_manual_publication',
@@ -121,34 +146,49 @@ BEGIN
    'description','','state','listed','listedAt',item->'listedAt',
    'priceMode','fixed_gram','priceUnits',item->>'priceUnits'));
 END $$;
-REVOKE ALL ON FUNCTION w08_staging.catalog() FROM PUBLIC,anon,authenticated,service_role;
+$definition$,fingerprint);
+ REVOKE ALL ON FUNCTION w08_staging.catalog() FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION w08_staging.catalog() TO w08_staging_reader;
--- Bind the installed predicates, owner IDs and RLS flags to this function,
--- not to a caller-settable session value. A restore needs fresh review.
-DO $$
-DECLARE fingerprint text;
-BEGIN
- -- The installer must not auto-inherit either new role. The five legacy
- -- relations and all new policy targets must already enforce row security.
- IF EXISTS(SELECT FROM pg_auth_members
-    WHERE (roleid IN ('w08_staging_projection'::regrole,'w08_staging_reader'::regrole)
-      AND NOT(member=current_user::regrole AND admin_option AND NOT inherit_option AND NOT set_option))
-       OR member IN ('w08_staging_projection'::regrole,'w08_staging_reader'::regrole))
- OR EXISTS(SELECT FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid
-    WHERE p.polroles=ARRAY['w08_staging_projection'::regrole::oid] AND NOT c.relrowsecurity)
- OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid='public.telegram_nft_collection_allowlist'::regclass)
- THEN RAISE EXCEPTION 'W08_INSTALL_HOLD'; END IF;
- fingerprint:=(SELECT encode(sha256(convert_to(string_agg(
-      concat_ws('|',c.oid,c.relowner,c.relrowsecurity,p.polname,p.polcmd,p.polroles,
-        p.polpermissive,p.polqual),',' ORDER BY p.oid),'UTF8')),'hex')
-    FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid
-    WHERE p.polroles=ARRAY['w08_staging_projection'::regrole::oid]);
- EXECUTE format('ALTER FUNCTION w08_staging.catalog() SET w08.policy_digest TO %L',fingerprint);
-END $$;
-GRANT CREATE ON SCHEMA w08_staging TO w08_staging_projection;
--- Stop if the installer cannot transfer ownership. Never grant it SET ROLE.
-ALTER FUNCTION w08_staging.catalog() OWNER TO w08_staging_projection;
-REVOKE CREATE ON SCHEMA w08_staging FROM w08_staging_projection;
+
+ -- PG17 automatically gives a non-superuser creator ADMIN only. Preserve both
+ -- original rows byte-for-byte, including the grantor. No ambient SET/USAGE.
+ SELECT jsonb_agg(to_jsonb(m) ORDER BY m.oid) INTO before_edges
+ FROM pg_catalog.pg_auth_members m
+ WHERE roleid IN ('w08_staging_projection'::regrole,'w08_staging_reader'::regrole)
+    OR member IN ('w08_staging_projection'::regrole,'w08_staging_reader'::regrole);
+ IF jsonb_array_length(before_edges) IS DISTINCT FROM 2
+ OR pg_has_role(current_user,'w08_staging_projection','SET, USAGE')
+ OR pg_has_role(current_user,'w08_staging_reader','SET, USAGE')
+ OR has_schema_privilege('w08_staging_projection','w08_staging','CREATE')
+ THEN RAISE EXCEPTION 'W08_OWNER_PRECHECK_HOLD'; END IF;
+
+ -- Local rollback-only rehearsal. A real exception requires separate approval.
+ -- One self-granted SET option on the projection only. Never switch roles.
+ GRANT CREATE ON SCHEMA w08_staging TO w08_staging_projection;
+ GRANT w08_staging_projection TO CURRENT_USER WITH ADMIN FALSE, INHERIT FALSE, SET TRUE GRANTED BY CURRENT_USER;
+ ALTER FUNCTION w08_staging.catalog() OWNER TO w08_staging_projection;
+ REVOKE w08_staging_projection FROM CURRENT_USER GRANTED BY CURRENT_USER RESTRICT;
+ REVOKE CREATE ON SCHEMA w08_staging FROM w08_staging_projection RESTRICT;
+
+ SELECT jsonb_agg(to_jsonb(m) ORDER BY m.oid) INTO after_edges
+ FROM pg_catalog.pg_auth_members m
+ WHERE roleid IN ('w08_staging_projection'::regrole,'w08_staging_reader'::regrole)
+    OR member IN ('w08_staging_projection'::regrole,'w08_staging_reader'::regrole);
+ IF after_edges IS DISTINCT FROM before_edges
+ OR pg_has_role(current_user,'w08_staging_projection','SET, USAGE')
+ OR pg_has_role(current_user,'w08_staging_reader','SET, USAGE')
+ OR has_schema_privilege('w08_staging_projection','w08_staging','CREATE')
+ OR has_schema_privilege('w08_staging_reader','w08_staging','CREATE')
+ OR EXISTS(SELECT FROM pg_roles WHERE rolname IN ('w08_staging_projection','w08_staging_reader')
+   AND (rolcanlogin OR rolinherit OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication OR rolsuper))
+ OR NOT EXISTS(SELECT FROM pg_proc WHERE oid='w08_staging.catalog()'::regprocedure
+   AND proowner='w08_staging_projection'::regrole AND prosecdef
+   AND has_function_privilege('w08_staging_reader',oid,'EXECUTE')
+   AND NOT EXISTS(SELECT FROM aclexplode(proacl) a
+     WHERE a.grantee NOT IN (proowner,'w08_staging_reader'::regrole::oid)
+        OR (a.grantee='w08_staging_reader'::regrole::oid AND a.is_grantable)))
+ THEN RAISE EXCEPTION 'W08_OWNER_RESTORE_HOLD'; END IF;
+END $install$;
 -- Reject an unexpected default privilege (including one inherited via PUBLIC).
 DO $$
 BEGIN
@@ -156,7 +196,7 @@ BEGIN
    WHERE n.nspname IN ('w08_staging','w04_official_private','w05_private','w06_private',
      'w07_private','w08_private','public','v4_channel_admin_private') AND t.relkind IN ('r','p','m','v')
    AND (has_any_column_privilege('w08_staging_reader',t.oid,'SELECT,INSERT,UPDATE,REFERENCES')
-     OR has_table_privilege('w08_staging_reader',t.oid,'DELETE,TRUNCATE,TRIGGER')))
+     OR has_table_privilege('w08_staging_reader',t.oid,'DELETE,TRUNCATE,TRIGGER,MAINTAIN')))
  OR EXISTS(SELECT FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
    WHERE n.nspname IN ('w08_staging','w04_official_private','w05_private','w06_private','w07_private','w08_private')
     AND p.oid<>'w08_staging.catalog()'::regprocedure
