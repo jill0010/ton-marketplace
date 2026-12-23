@@ -1,6 +1,6 @@
 import {useSyncExternalStore} from "react";
 import {supabase} from "../lib/supabase";
-import type {Product} from "../types/product";
+import type {CardProduct} from "../lib/storefront-reader";
 import {quoteAnchorNano,nanoToTon} from "../../supabase/functions/_shared/marketplace-v4-sale-terms";
 type Rate={micros:string;expiresAt:number};
 let rate:Rate|null=null,timer:ReturnType<typeof setInterval>|undefined,busy=false;
@@ -26,13 +26,15 @@ const noSubscribe=()=>()=>{};
 export function useV4DisplayRate(enabled:boolean){
  return useSyncExternalStore(enabled?subscribe:noSubscribe,enabled?()=>rate:none,none);
 }
-export function productAnchor(product:Product|null|undefined):string|null{
- const m=product?.productMetadata;
+export function productAnchor(product:CardProduct|null|undefined):string|null{
+ if(!product||"readVersion" in product)return null;
+ const m=product.productMetadata;
  if(product?.status!=="listed"||m?.chain_version!=="v4-mainnet")return null;
  const value=String(m.v4_anchor_micros??"0");
  return /^[1-9][0-9]{0,15}$/.test(value)&&BigInt(value)<=1000000000000000n?value:null;
 }
-export function displayProductPrice(product:Product,rate:Rate|null):string|null{
+export function displayProductPrice(product:CardProduct,rate:Rate|null):string|null{
+ if("readVersion" in product)return product.readGram;
  const a=productAnchor(product);
  if(!a)return product.priceTonExact;
  if(!rate||rate.expiresAt<=Math.floor(Date.now()/1000))return null;

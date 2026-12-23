@@ -10408,5 +10408,55 @@
     "fr": "Mise à prix",
     "es": "Puja inicial",
     "ar": "سعر البدء"
+  },
+  "Under review": {
+    "en": "Under review",
+    "zh": "复核中",
+    "zh-TW": "覆核中",
+    "ru": "На проверке",
+    "ja": "確認中",
+    "fr": "En cours de vérification",
+    "es": "En revisión",
+    "ar": "قيد المراجعة"
+  },
+  "No orders": {
+    "en": "No orders",
+    "zh": "暂无订单",
+    "zh-TW": "暫無訂單",
+    "ru": "Нет заказов",
+    "ja": "注文はありません",
+    "fr": "Aucune commande",
+    "es": "No hay pedidos",
+    "ar": "لا توجد طلبات"
+  },
+  "Preview only. Do not transfer. Network fees are separate.": {
+    "en": "Preview only. Do not transfer. Network fees are separate.",
+    "zh": "仅供预览，请勿转账。网络费另计。",
+    "zh-TW": "僅供預覽，請勿轉帳。網路費另計。",
+    "ru": "Только просмотр. Не переводите средства. Комиссия сети взимается отдельно.",
+    "ja": "プレビュー専用です。送金しないでください。ネットワーク手数料は別途必要です。",
+    "fr": "Aperçu uniquement. N’effectuez aucun virement. Les frais de réseau sont en supplément.",
+    "es": "Solo vista previa. No transfieras fondos. Las comisiones de red se cobran aparte.",
+    "ar": "للمعاينة فقط. لا تحوّل أي أموال. رسوم الشبكة منفصلة."
+  },
+  "Payment disabled": {
+    "en": "Payment disabled",
+    "zh": "暂未开放付款",
+    "zh-TW": "暫未開放付款",
+    "ru": "Оплата отключена",
+    "ja": "支払いは無効です",
+    "fr": "Paiement désactivé",
+    "es": "Pago desactivado",
+    "ar": "الدفع معطّل"
+  },
+  "Price changed. Review the new amount.": {
+    "en": "Price changed. Review the new amount.",
+    "zh": "价格已变化，请重新核对金额。",
+    "zh-TW": "價格已變更，請重新核對金額。",
+    "ru": "Цена изменилась. Проверьте новую сумму.",
+    "ja": "価格が変わりました。金額を再確認してください。",
+    "fr": "Le prix a changé. Vérifiez le nouveau montant.",
+    "es": "El precio ha cambiado. Revisa el nuevo importe.",
+    "ar": "تغيّر السعر. راجع المبلغ الجديد."
   }
 }

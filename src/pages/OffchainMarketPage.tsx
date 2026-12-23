@@ -1,3 +1,4 @@
+import {DetailEntry,type StorefrontRead} from "../components/StorefrontRead"
 import {BackArrow} from "../components/BackArrow"
 import { useEffect, useState } from "react"
 import { useLocation, useNavigate, useParams } from "react-router-dom"
@@ -13,7 +14,10 @@ import { useLanguage } from "../lib/useLanguage"
 
 const marketPath = "/?category=offchain"
 
-export function OffchainMarketPage() {
+export function OffchainMarketPage({read}:{read?:StorefrontRead}={}) {
+  return <DetailEntry read={read} peer><LegacyOffchainMarket/></DetailEntry>
+}
+function LegacyOffchainMarket() {
   const { t,language } = useLanguage()
   const copy=usernameCopy(language)
   const phone=useMarketPhone()

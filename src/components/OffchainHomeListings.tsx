@@ -1,3 +1,4 @@
+import {reviewLink,type SnapshotPeer} from "../lib/storefront-reader"
 import {FilterCaption} from "./MarketFilters"
 import type {MarketFact} from "../lib/market-filters"
 import { Link, useNavigate } from "react-router-dom"
@@ -7,6 +8,7 @@ import { marketPageSize } from "../lib/offchain-asset-selection"
 import { tonAmount, type UnifiedMarketListing } from "../lib/offchain-market"
 import { useLanguage } from "../lib/useLanguage"
 
+type Row = UnifiedMarketListing | SnapshotPeer
 export type OffchainCatalogStatus = "loading" | "ready" | "closed" | "failed"
 
 type Props = {
@@ -15,7 +17,7 @@ type Props = {
   mobileFilters?:boolean
   filterBar?: React.ReactNode
   status: OffchainCatalogStatus
-  items: UnifiedMarketListing[]
+  items: Row[]
   matched: number
   refreshing: boolean
   kind: string
@@ -31,11 +33,11 @@ export function OffchainHomeListings({states,ends,filterBar,mobileFilters,status
   const { t,language } = useLanguage()
   const shortHot={en:"Hot Assets",ru:"Топ",ja:"人気",fr:"Top actifs",es:"Populares",zh:"热门资产","zh-TW":"熱門資產",ar:"الرائجة"}[language]
   const navigate = useNavigate()
-  const typeLabel=(item:UnifiedMarketListing)=>item.chat_type==="bot"?"Bot":item.chat_type==="supergroup"?t("Public group","公开群组"):t("Public channel","公开频道")
-  const statusLabel=(item:UnifiedMarketListing)=>
+  const typeLabel=(item:Row)=>item.chat_type==="bot"?"Bot":item.chat_type==="supergroup"?t("Public group","公开群组"):t("Public channel","公开频道")
+  const statusLabel=(item:Row)=>
     states?.get(item.username)==="sold"?t("Sold","已售出"):
     states?.get(item.username)==="display"||item.chat_type==="bot"?t("Trading not yet available","暂未开放交易"):
-    item.reserved?t("Reserved","已预订"):item.ownership_verified?t("Ownership verified","所有权已验证"):t("Listing approved","挂牌已核准")
+    item.source==="snapshot"?t("For sale","出售中"):item.reserved?t("Reserved","已预订"):item.ownership_verified?t("Ownership verified","所有权已验证"):t("Listing approved","挂牌已核准")
   const controlClass = "rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-sm font-medium text-zinc-200 transition hover:bg-white/10 disabled:opacity-40"
 
   return <section>
@@ -84,7 +86,8 @@ export function OffchainHomeListings({states,ends,filterBar,mobileFilters,status
             {items.map(item=>{
               const state=states?.get(item.username)
               const routine=!item.reserved&&item.chat_type!=="bot"&&state!=="sold"&&state!=="display"
-              const href=item.source==="customer"?"/channels/"+encodeURIComponent(item.chat_id):"/channels/manual/"+encodeURIComponent(item.username)
+              const href=item.source==="snapshot"?reviewLink("/channels/",item.selection):
+                item.source==="customer"?"/channels/"+encodeURIComponent(item.chat_id):"/channels/manual/"+encodeURIComponent(item.username)
               const openDetail=()=>navigate(href,{state:{fromOffchainMarket:true}})
               return <tr key={item.source+":"+item.username} className="cursor-pointer bg-white/[0.06] hover:bg-white/[0.11]" onClick={event=>{
                 if (!(event.target as HTMLElement).closest("a, button, input, select, textarea")) openDetail()
@@ -97,7 +100,7 @@ export function OffchainHomeListings({states,ends,filterBar,mobileFilters,status
                 </td>
                 <td className="px-5 py-3">
                   <div className="flex items-center gap-1.5 font-bold tabular-nums text-white">
-                    <GramTokenMark className="h-4 w-4"/><span dir="ltr">{tonAmount(item.price_nano)} GRAM</span>
+                    {item.price_nano===null?t("Rate unavailable","汇率暂不可用"):<><GramTokenMark className="h-4 w-4"/><span dir="ltr">{tonAmount(item.price_nano)} GRAM</span></>}
                   </div>
                   <p className="mt-0.5 text-xs text-[#9aabba]">{t("Sale price","出售价格")}</p>
                 </td>

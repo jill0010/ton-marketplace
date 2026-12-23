@@ -128,7 +128,8 @@ export function AuctionPanel({opening=false,high,step,minimum,percent,reference=
     </>
 }
 
-export function CollectibleDetail({view,kind,handle,back}:{
+export function CollectibleDetail({view,kind,handle,back,review}:{
+  review?:()=>void
   view:CollectibleView;kind:"username"|"phone_number"|"gift"|PeerDetail["kind"];handle:string;back:()=>void
 }){
   const phone=useMarketPhone()
@@ -186,7 +187,7 @@ export function CollectibleDetail({view,kind,handle,back}:{
 
   }
   return <article data-asset={kind} className="ud-wrap">
-    <OffchainMarketFrame variant="collectible" mobile={phone} goBack={back} backText={t("back")} title={kind==="username"?handle+".t.me":displayTitle}
+    <OffchainMarketFrame variant={review&&peer?"offchain":"collectible"} mobile={phone} goBack={back} backText={t("back")} title={kind==="username"?handle+".t.me":displayTitle}
       status={<span className="ud-tag" data-state={tag}>{t(tag==="held"?"displayOnly":tag)}</span>}
       subscribe={watch&&<button className="ud-link" onClick={()=>act("watch")}>{t(watching?"watching":"watch")}</button>}
       giftMedia={isGift&&<div className="ud-art">
@@ -211,7 +212,11 @@ export function CollectibleDetail({view,kind,handle,back}:{
         <div><dt>{t("ownership")}</dt><dd className={proof?"ud-verified":undefined}>{t(proof?"verified":"unknown")}</dd></div>
       </>}
       countdown={s.kind!=="sold"&&remaining>0?<MarketCounter key={view.productId+":"+s.kind} end={s.end}/>:null}
-      actions={peer&&(tag==="held"||tag==="sale"&&buy===undefined)?
+      actions={review&&s.kind==="sale"?<div className="ud-actions">
+        <button type="button" className="ud-primary" data-review onClick={review}>
+          <span>{t("buyFor")}</span><Price amount={s.amount} cutout/>
+        </button>
+      </div>:peer&&(tag==="held"||tag==="sale"&&buy===undefined)?
         <div className="ud-actions"><button type="button" data-preview="blocked" disabled className="ud-primary">
           {t(tag==="held"?"held":"unavailable")}</button></div>:(bidding||buy!==undefined)&&<div className="ud-actions" data-dual={bidding&&buy!==undefined||undefined}>
         {bidding&&<button className="ud-primary" data-preview="bid" onClick={()=>act("bid")}>{t("bid")}</button>}

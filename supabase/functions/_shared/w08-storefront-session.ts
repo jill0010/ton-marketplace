@@ -1,3 +1,5 @@
+import type {StorefrontRead} from "../../../src/lib/storefront-reader.ts"
+import {manualHistory} from "./w08-manual-history.ts"
 // Internal DEV adapter. One leased, read-only PostgreSQL snapshot per request.
 // No DB credentials, HTTP route, session input or client-provided providers.
 import { readStorefront } from "./w08-storefront-read.ts"
@@ -41,4 +43,17 @@ export async function readSnapshot(request:unknown,source:Source){
   } finally {
     connection?.release(discard)
   }
+}
+
+// Trusted host only. Scope the source to the current principal and replace
+// this reader on session change. A browser receives only the public result.
+// Both histories share the same read-only transaction, never a wallet resolver.
+export function createStorefrontReader(source:{
+  acquire:Source["acquire"]
+  bind:(query:Dependencies["query"])=>Promise<Omit<Dependencies,"query"|"legacyOrders">>
+}):StorefrontRead{
+  return request=>readSnapshot(request,{
+    acquire:()=>source.acquire(),
+    bind:async query=>({...await source.bind(query),legacyOrders:manualHistory(query)})
+  })
 }

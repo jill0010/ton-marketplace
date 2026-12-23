@@ -6,6 +6,10 @@ export const offchainCatalogChangeKey="freegment:offchain-catalog-change:v1"
 export function notifyOffchainCatalogChanged(){
  try{localStorage.setItem(offchainCatalogChangeKey,Date.now()+":"+Math.random())}catch{/* The next focus/refresh still reads the server. */}
 }
+// Both sources count the whole eligible inventory, independent of the visible page.
+export function offchainInventoryTotal(snapshot:{peers:readonly unknown[]}|undefined,legacyTotal:number|null){
+ return snapshot?.peers.length??legacyTotal
+}
 // The endpoint returns a page, not a count. A full page only establishes a
 // lower bound; a shorter nonempty final page establishes the current total.
 export function marketPageCount(offset:number,length:number){

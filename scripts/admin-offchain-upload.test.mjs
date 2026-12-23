@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {readFileSync} from "node:fs";
 import {offchainUploadTypes,parseOffchainUploadHandle,validOffchainProposedPrice} from "../src/lib/admin-offchain-upload.ts";
-import {assetFilter,marketPageFromSnapshot} from "../src/lib/offchain-asset-selection.ts";
+import {assetFilter,marketPageFromSnapshot,offchainCatalogChangeKey,offchainInventoryTotal} from "../src/lib/offchain-asset-selection.ts";
+import {observeOffchainCatalog} from "../src/lib/offchain-catalog-events.ts";
 import {matchesAssetTab} from "../src/lib/market-filters.ts";
 import {publicPeerHandle} from "../src/lib/username-view.ts";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
@@ -73,7 +74,10 @@ test("unified storefront keeps a privileged attestation distinct from customer p
  assert.match(edge,/unified:true,items:catalog.data.items,total:catalog.data.total,matched:catalog.data.matched,reservationsEnabled:false,purchaseIntentsEnabled:false,paymentEnabled:false/);
  const home=read("src/pages/HomePage.tsx"),display=read("src/components/OffchainHomeListings.tsx");
  assert.match(home,/unifiedOffchainCatalog\(marketKind,marketQuery,marketSort,marketOffset\)/);
- assert.match(home,/const count = isOffchain \? offchainTotal \?\? 0/);
+ assert.equal(offchainInventoryTotal(undefined,null),null);
+ assert.equal(offchainInventoryTotal(undefined,73),73);
+ assert.equal(offchainInventoryTotal({peers:[]},73),0);
+ assert.equal(offchainInventoryTotal({peers:Array(55)},73),55);
  assert.match(display,/item.ownership_verified\?t\("Ownership verified","所有权已验证"\):t\("Listing approved","挂牌已核准"\)/);
  assert.match(display,/offset\+marketPageSize>=matched/);
  assert.match(read("src/pages/OffchainUploadAdminPage.tsx"),/p_ownership_verified:true/);
@@ -107,7 +111,6 @@ test("home keeps the unified inventory count independent of page loading and ref
  const home=read("src/pages/HomePage.tsx"),admin=read("src/pages/OffchainUploadAdminPage.tsx");
  const base=home.slice(home.indexOf("// Prefetch the unfiltered display catalog"),home.indexOf("// Small complete catalogs"));
  assert.match(base,/unifiedOffchainCatalog\("all","","recent",0\)/);
- assert.match(base,/\}, \[offchainRevision\]\)/);
  assert.match(home,/offchainTotal === null && offchainBaseStatus === "loading"/);
  assert.doesNotMatch(home,/setOffchainTotal\(0\)|setOffchainBase\(null\)/);
  const items=Array.from({length:50},(_,i)=>({chat_type:i===49?"bot":i%2?"channel":"supergroup",username:"u"+i}));
@@ -127,13 +130,46 @@ test("home keeps the unified inventory count independent of page loading and ref
  assert.deepEqual(assetFilter(full,"bot",50),{paginated:false,kind:"bot",offset:0});
  assert.deepEqual(assetFilter(partial,"bot",50),{paginated:true,kind:"bot",offset:50});
  assert.match(home,/!offchainSelected\|\|offchainBaseStatus!=="ready"\|\|!offchainBase\?\.available\|\|localOffchainPage/);
- assert.match(home,/event.key===offchainCatalogChangeKey/);
  assert.match(home,/Date.now\(\)-offchainLastRead.current>30000/);
  assert.match(home,/items=\{offchainPage\?\.items\?\?\[\]\}/);
  assert.equal((admin.match(/notifyOffchainCatalogChanged\(\);/g)||[]).length,2);
  const headers=read("public/_headers");
  assert.match(headers,/^\/\n  Cache-Control: no-store$/m);
  assert.match(headers,/^\/index\.html\n  Cache-Control: no-store$/m);
+});
+
+test("published changes invalidate visible inventory only, resume on return and detach on cleanup",t=>{
+ globalThis.window=new EventTarget();
+ globalThis.document=Object.assign(new EventTarget(),{visibilityState:"visible"});
+ t.after(()=>{delete globalThis.document;delete globalThis.window});
+ const signal=key=>window.dispatchEvent(Object.assign(new Event("storage"),{key,newValue:"untrusted"}));
+ let revision=0;
+ const stop=observeOffchainCatalog(()=>revision++);
+ signal("other");
+ assert.equal(revision,0);
+ signal(offchainCatalogChangeKey);
+ assert.equal(revision,1);
+ document.visibilityState="hidden";
+ signal(offchainCatalogChangeKey);
+ assert.equal(revision,1);
+ document.visibilityState="visible";
+ document.dispatchEvent(new Event("visibilitychange"));
+ assert.equal(revision,2);
+ window.dispatchEvent(new Event("online"));
+ assert.equal(revision,3);
+ stop();
+ signal(offchainCatalogChangeKey);
+ document.dispatchEvent(new Event("visibilitychange"));
+ window.dispatchEvent(new Event("online"));
+ assert.equal(revision,3);
+ // A remount must not accumulate listeners or lose subsequent invalidations.
+ const detach=observeOffchainCatalog(()=>revision++);
+ signal(offchainCatalogChangeKey);
+ signal(offchainCatalogChangeKey);
+ assert.equal(revision,5);
+ detach();
+ signal(offchainCatalogChangeKey);
+ assert.equal(revision,5);
 });
 
 test("manual and customer detail use one public page without advertising metadata or fabricated audit dates",()=>{

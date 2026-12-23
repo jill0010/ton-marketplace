@@ -2,7 +2,7 @@ import {W08AssetDetail} from "./W08AssetDetail"
 import { useState } from "react"
 import { SORT_OPTIONS, SORT_LABELS, isCatalogSort, type CatalogSort } from "../lib/catalog"
 import { useLanguage } from "../lib/useLanguage"
-import { type OrderSummary, catalogView, gram, kinds, label, matchesPreview, titleFor,
+import { type OrderSummary, catalogView, gram, kindLabel, kinds, label, matchesPreview, titleFor,
   type Catalog, type DisplayItem, type Kind, type Preview, type Selection } from "../lib/unified-storefront"
 import { GramTokenMark } from "./GramTokenMark"
 
@@ -12,9 +12,9 @@ const sortEn = {default:"Default","price-asc":"Price: low first","price-desc":"P
 type Screen = {selection:Selection; preview?:Preview; order?:boolean; failed?:boolean}
 
 function Summary({item,full=false}:{item:DisplayItem;full?:boolean}) {
-  const {language,t}=useLanguage()
+  const {t}=useLanguage()
   return <>
-    <p className="text-xs text-zinc-400">{label(item.row.kind,language.startsWith("zh"))}</p>
+    <p className="text-xs text-zinc-400">{kindLabel(item.row.kind,t)}</p>
     <h2 className={"my-2 text-lg font-semibold "+(full?"break-all":"truncate")}>{titleFor(item.row)}</h2>
     <p className={"text-sm text-zinc-400 "+(full?"whitespace-pre-wrap break-all":"line-clamp-2")}>{item.row.description}</p>
     <p className="mt-4 break-all font-semibold text-emerald-300">
@@ -116,8 +116,9 @@ export function UnifiedStorefront({catalog,now,preview,orders}:{
 // Both consumers are read-only. The standalone file receives only a non-routable demo view.
 type Confirmation=Pick<Preview,"orderId"|"recipient"|"reference"|"extraNano"|"totalNano"|"currency"|"expiresAt"> & {network:string}
 export function CheckoutConfirm({item,p,order,back,toggle}:{
-  item:DisplayItem;p:Confirmation;order:boolean;back:React.ReactNode;toggle:()=>void
-}){
+  item:DisplayItem;back:React.ReactNode
+} & ({p:Confirmation;order:boolean;toggle:()=>void}|{p?:never;order?:never;toggle?:never})
+){
   const {t}=useLanguage()
   return <section className="mx-auto max-w-xl p-4">
     {back}
@@ -125,7 +126,7 @@ export function CheckoutConfirm({item,p,order,back,toggle}:{
       <h1 className="mb-4 text-xl font-semibold">{order?t("Order preview","订单预览"):
         t("Payment confirmation","付款确认")}</h1>
       <Summary item={item} full/>
-      <dl className="my-5 space-y-2 text-sm">
+      {p&&<dl className="my-5 space-y-2 text-sm">
           {[
             [t("Order","订单号"),p.orderId],[t("Network","网络"),p.network],
             [t("Recipient","收款地址"),p.recipient],[t("Reference","交易凭证"),p.reference],
@@ -134,11 +135,12 @@ export function CheckoutConfirm({item,p,order,back,toggle}:{
             [t("Valid before","有效截止时间"),new Date(p.expiresAt*1000).toISOString()]
           ].map(([name,value])=><div key={name} className="flex flex-wrap justify-between gap-2">
             <dt className="text-zinc-400">{name}</dt><dd className="min-w-0 break-all">{value}</dd></div>)}
-        </dl>
-        <p className="mb-4 text-sm text-amber-200">{t("Preview only. Do not transfer. Network fees are separate.",
+        </dl>}
+        <p className="mb-4 text-sm text-amber-200">{!p&&(item.row.kind==="group"||item.row.kind==="channel")?
+          t("Payment and delivery are disabled. Do not transfer funds or ownership.","付款和交付暂未开放，请勿转账或转移所有权。"):t("Preview only. Do not transfer. Network fees are separate.",
           "仅供预览，请勿转账。网络费另计。")}</p>
-        <button type="button" data-order className="mb-4 text-sky-300" onClick={toggle}>
-          {order?t("Back to confirmation","返回付款确认"):t("View order","查看订单")}</button>
+        {p&&<button type="button" data-order className="mb-4 text-sky-300" onClick={toggle}>
+          {order?t("Back to confirmation","返回付款确认"):t("View order","查看订单")}</button>}
         <button type="button" data-payment disabled className={action+" w-full"}>{t("Payment disabled","暂未开放付款")}</button>
     </article>
   </section>

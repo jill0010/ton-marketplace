@@ -1,6 +1,6 @@
 // DEV only. Request-scoped dependencies are supplied by a trusted backend,
 // never deserialized from the caller. No HTTP listener, write, wallet or grant.
-import { validRate } from "./w06-official-quotes.ts"
+import { priceOfficial, validRate } from "./w06-official-quotes.ts"
 import { isOrderOwnedByVerifiedWallet } from "../verify-manual-product-payment/shared/order-identity.ts"
 import { catalogView, customerListing, orderSummary, publicListing,
   type Catalog, type Listing, type OrderSummary, type Selection } from "../../../src/lib/unified-storefront.ts"
@@ -38,7 +38,8 @@ function normalize(input:LegacyListing):Listing[] {
     const {key,listedAt,peer}=input
     if(peer.reserved!==false || peer.ownership_verified!==true ||
       !["channel","supergroup"].includes(peer.chat_type) || !/^peer_[a-z0-9_-]+$/.test(key.productId)) return []
-    return [customerListing({...key,listedAt,state:"listed"},peer)]
+    if(typeof peer.username!=="string"||!/^[a-z0-9_]{1,32}$/i.test(peer.username))return []
+    return [customerListing({...key,listedAt,state:"listed"},{...peer,title:"@"+peer.username})]
   }
   const {product:p,version,anchorMicros}=input
   if(p.status!=="listed" || p.listingMode==="auction" || !uuid(p.id) ||
@@ -52,7 +53,7 @@ function normalize(input:LegacyListing):Listing[] {
     {...p,productMetadata:{chain_version:metadata?.chain_version,v4_anchor_micros:anchorMicros}})]
 }
 
-async function catalog(t:Trusted){
+async function catalog(t:Trusted,detailId?:string){
   const release=new Map<string,number>()
   for(const {productId,version} of t.releases){
     if(!uuid(productId) || !positive(version) || release.has(productId)) hold()
@@ -64,6 +65,10 @@ async function catalog(t:Trusted){
     const row=publicListing(item as Listing)
     if(!uuid(row.productId) || release.get(row.productId)!==row.version ||
         row.state!=="listed" || row.kind==="bot") hold()
+    if(row.kind==="channel"||row.kind==="group"){
+      if(typeof row.title!=="string"||!/^@[a-z][a-z0-9_]{3,31}$/.test(row.title))hold()
+      return {...row,description:""}
+    }
     return row
   })
   const existing=(await t.customers()).flatMap(normalize)
@@ -81,6 +86,19 @@ async function catalog(t:Trusted){
     } catch { /* unavailable quotes stay null; fixed listings are independent */ }
   }
   const view=catalogView({items,rate},now,"all","","newest")
+  const handles=new Map<string,string>()
+  // Verify the public calculation against W06 in the same read snapshot.
+  // Do not freeze a payment quote or fabricate an order for a price review.
+  for(const {row,nano} of view){
+    // Channels and groups share a case-insensitive namespace across both sources.
+    // Check both sides of a collision, without blocking unrelated direct details.
+    if(row.kind==="channel"||row.kind==="group"){
+      const handle=row.title.toLowerCase(), prior=handles.get(handle)
+      if(prior!==undefined&&(detailId===undefined||detailId===prior||detailId===row.productId))hold()
+      handles.set(handle,row.productId)
+    }
+    if(uuid(row.productId)&&nano!==null&&priceOfficial(row,now,t.rate,t.policy).grossNano!==nano.toString())hold()
+  }
   return {items:view.map(x=>x.row),rate,now}
 }
 
@@ -112,7 +130,7 @@ export async function readStorefront(request:unknown,t:Trusted){
       return {action:"catalog",catalog:await catalog(t)} as const
     if(exact(request,["action","productId","version"]) && request.action==="detail" &&
        typeof request.productId==="string" && positive(request.version)){
-      const {items,now,rate}=await catalog(t)
+      const {items,now,rate}=await catalog(t,request.productId)
       const item=items.find(p=>p.productId===request.productId && p.version===request.version)
       if(!item) hold()
       return {action:"detail",item,now,rate} as const
