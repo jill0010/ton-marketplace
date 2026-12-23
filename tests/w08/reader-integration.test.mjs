@@ -4,7 +4,8 @@ import {fixture,id} from "./reader-source.mjs"
 import {gram} from "../../src/lib/unified-storefront.ts"
 import {initialFilters} from "../../src/lib/market-filters.ts"
 import {productLink,loadCatalog,readCatalog,readItem,readWithDeadline,samePrice,selectionFor,peerPage} from "../../src/lib/storefront-reader.ts"
-import {observeOffchainCatalog,offchainCatalogChangeKey,offchainInventoryTotal} from "../../src/lib/offchain-asset-selection.ts"
+import {offchainCatalogChangeKey,offchainInventoryTotal} from "../../src/lib/offchain-asset-selection.ts"
+import {observeOffchainCatalog} from "../../src/lib/offchain-catalog-events.ts"
 import {priceOfficial} from "../../supabase/functions/_shared/w06-official-quotes.ts"
 const project=async f=>readCatalog((await f.read({action:"catalog"})).catalog)
 const sale={productId:id(1),version:3}

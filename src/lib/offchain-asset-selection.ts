@@ -6,19 +6,6 @@ export const offchainCatalogChangeKey="freegment:offchain-catalog-change:v1"
 export function notifyOffchainCatalogChanged(){
  try{localStorage.setItem(offchainCatalogChangeKey,Date.now()+":"+Math.random())}catch{/* The next focus/refresh still reads the server. */}
 }
-// The event only invalidates the current read. Never trust its payload as data.
-export function observeOffchainCatalog(refresh:()=>void){
- const resume=()=>{if(document.visibilityState==="visible")refresh()}
- const changed=(event:StorageEvent)=>{if(event.key===offchainCatalogChangeKey)resume()}
- document.addEventListener("visibilitychange",resume)
- window.addEventListener("online",resume)
- window.addEventListener("storage",changed)
- return ()=>{
-  document.removeEventListener("visibilitychange",resume)
-  window.removeEventListener("online",resume)
-  window.removeEventListener("storage",changed)
- }
-}
 // Both sources count the whole eligible inventory, independent of the visible page.
 export function offchainInventoryTotal(snapshot:{peers:readonly unknown[]}|undefined,legacyTotal:number|null){
  return snapshot?.peers.length??legacyTotal

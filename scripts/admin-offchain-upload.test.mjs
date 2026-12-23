@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {readFileSync} from "node:fs";
 import {offchainUploadTypes,parseOffchainUploadHandle,validOffchainProposedPrice} from "../src/lib/admin-offchain-upload.ts";
-import {assetFilter,marketPageFromSnapshot,observeOffchainCatalog,offchainCatalogChangeKey,offchainInventoryTotal} from "../src/lib/offchain-asset-selection.ts";
+import {assetFilter,marketPageFromSnapshot,offchainCatalogChangeKey,offchainInventoryTotal} from "../src/lib/offchain-asset-selection.ts";
+import {observeOffchainCatalog} from "../src/lib/offchain-catalog-events.ts";
 import {matchesAssetTab} from "../src/lib/market-filters.ts";
 import {publicPeerHandle} from "../src/lib/username-view.ts";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
@@ -161,6 +162,14 @@ test("published changes invalidate visible inventory only, resume on return and 
  document.dispatchEvent(new Event("visibilitychange"));
  window.dispatchEvent(new Event("online"));
  assert.equal(revision,3);
+ // A remount must not accumulate listeners or lose subsequent invalidations.
+ const detach=observeOffchainCatalog(()=>revision++);
+ signal(offchainCatalogChangeKey);
+ signal(offchainCatalogChangeKey);
+ assert.equal(revision,5);
+ detach();
+ signal(offchainCatalogChangeKey);
+ assert.equal(revision,5);
 });
 
 test("manual and customer detail use one public page without advertising metadata or fabricated audit dates",()=>{
