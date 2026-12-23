@@ -1,5 +1,5 @@
-import {catalogView, gram, type Catalog, type DisplayItem, type Listing, type OrderSummary,
-  type Selection} from "./unified-storefront.ts"
+import {catalogView, gram, type Catalog, type DisplayItem, type Listing,
+  type Selection, type StorefrontRead} from "./unified-storefront.ts"
 import {filterMarket, matchesAssetTab, type MarketFact, type MarketFilters, type MarketSnapshot} from "./market-filters.ts"
 import {marketPageSize} from "./offchain-asset-selection.ts"
 import {createMarketClock} from "./market-clock.ts"
@@ -8,12 +8,7 @@ import type {Product} from "../types/product.ts"
 
 // An explicit dependency of the isolated route tree. No endpoint, session,
 // environment toggle or checkout fallback is selected from a URL.
-type Request = {action:"catalog"} | ({action:"detail"} & Selection) |
-  {action:"orders"} | {action:"order";orderId:string}
-type Response = {action:"hold"} | {action:"catalog";catalog:Catalog & {now:number}} |
-  {action:"detail";item:Listing;now:number;rate:Catalog["rate"]} |
-  {action:"orders";orders:readonly OrderSummary[]} | {action:"order";order:OrderSummary}
-export type StorefrontRead = (request:Request)=>Promise<Response>
+export type {StorefrontRead}
 
 // Start the monotonic clock before dispatch. Time in flight consumes the W06
 // validity window, never extends it. Untimed reads do not start a timer.
@@ -36,6 +31,12 @@ export async function loadCatalog(read:StorefrontRead){
   const r=await read({action:"catalog"})
   if(r.action!=="catalog")throw Error("Unavailable")
   const {catalog}=r
+  // Eligibility is a hard stop even for fixed amounts. Never use a rate fallback.
+  if(r.eligibleUntil!==undefined){
+    const [row]=catalog.items
+    if(catalog.items.length!==1 || !row)throw Error("Unavailable")
+    return {value:readCatalog(catalog),now:catalog.now,until:deadline(row,catalog.now,r.eligibleUntil,catalog.rate)}
+  }
   // Expiry invalidates anchored amounts, not inventory or fixed GRAM listings.
   return {value:readCatalog(catalog),now:catalog.now,until:catalog.rate?.validUntil,
     withoutRate:()=>readCatalog({...catalog,rate:null})}
@@ -105,12 +106,20 @@ export function peerPage(peers:SnapshotPeer[],market:MarketSnapshot,kind:string,
   return {available:true,items:rows.slice(offset,offset+marketPageSize),matched:rows.length,total:peers.length}
 }
 
+function deadline(row:Listing,now:number,until:number,rate:Catalog["rate"]){
+  if(!Number.isSafeInteger(until)||!Number.isSafeInteger(now)||until<=now||until-now>300||
+     rate!==null||row.kind!=="channel"||row.priceMode!=="fixed_gram")throw Error("Unavailable")
+  return until
+}
+
 export async function readItem(read:StorefrontRead,key:Selection,peer:boolean){
   const r=await read({action:"detail",productId:key.productId,version:key.version})
   if(r.action!=="detail"||r.item.productId!==key.productId||r.item.version!==key.version)throw Error("Unavailable")
   const row=visible(r.item)
   if(peer!==(row.kind==="channel"||row.kind==="group"))throw Error("Wrong category")
   const [item]=catalogView({items:[row],rate:r.rate},r.now,"all","","default")
+  if(r.eligibleUntil!==undefined)
+    return {item,now:r.now,eligibleUntil:deadline(row,r.now,r.eligibleUntil,r.rate)}
   return {item,now:r.now}
 }
 

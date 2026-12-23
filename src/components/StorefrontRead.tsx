@@ -80,8 +80,8 @@ function VersionedDetail({read,peer,selection}:Props & {peer:boolean;selection:S
   const navigate=useNavigate(),{language,t}=useLanguage(),copy=usernameCopy(language)
   // The keyed parent remounts the detail on product, version or route changes.
   const [load]=useState(()=>async (source:StorefrontRead)=>{
-    const {item,now}=await readItem(source,selection,peer)
-    return {value:{item,now},now,until:item.nano===null?undefined:item.observation?.validUntil}
+    const {item,now,eligibleUntil}=await readItem(source,selection,peer)
+    return {value:{item,now,eligibleUntil},now,until:eligibleUntil??(item.nano===null?undefined:item.observation?.validUntil)}
   })
   const {result,reload,revision}=useRead(read,load,true)
   const [intent,setIntent]=useState<{read:StorefrontRead;previous:DisplayItem;revision:number}>()
@@ -97,7 +97,7 @@ function VersionedDetail({read,peer,selection}:Props & {peer:boolean;selection:S
     productId:row.productId,version:row.version,now,verified:false,history:[],watching:false,
     permissions:{trade:false,contact:false,watch:false,share:false,offer:false},act:()=>{},
     state:{kind:"sale",amount:result.item.nano,fixed:row.priceMode==="fixed_gram",acceptOffers:false},
-    peer:row.kind==="channel"||row.kind==="group"?{kind:row.kind,status:"sale",ownership:"unknown",plainShare:false}:undefined
+    peer:row.kind==="channel"||row.kind==="group"?{kind:row.kind,status:"sale",ownership:result.eligibleUntil!==undefined?"verified":"unknown",plainShare:false}:undefined
   }
   return <><DetailCategories category={category}/>
     {pending&&!confirmed&&<p role="status" className="mx-auto max-w-3xl text-amber-200">{t("Price changed. Review the new amount.","价格已变化，请重新核对金额。")}</p>}

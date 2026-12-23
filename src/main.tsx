@@ -6,7 +6,7 @@ import App from './App.tsx'
 import {RouteErrorBoundary} from './components/RouteErrorBoundary'
 import {telegramPopupState,completeTelegramPopupCallback} from './lib/telegram-login'
 
-const popupState=window.location.pathname==="/telegram-login"?telegramPopupState():null;
+const popupState=import.meta.env.MODE!=="w08-staging"&&window.location.pathname==="/telegram-login"?telegramPopupState():null;
 const params=new URLSearchParams(window.location.search);
 if(import.meta.env.DEV&&["localhost","127.0.0.1"].includes(window.location.hostname)&&window.location.pathname==="/private-auction-testnet"){
   void import("./pages/AuctionTestnetWallet").then(({AuctionTestnetWallet})=>createRoot(document.getElementById("root")!).render(<AuctionTestnetWallet/>));

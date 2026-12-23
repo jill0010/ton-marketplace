@@ -1,5 +1,5 @@
 import { Link, Outlet, useLocation } from "react-router-dom"
-import { useEffect, useLayoutEffect, useRef } from "react"
+import { Fragment, useEffect, useLayoutEffect, useRef } from "react"
 import { AnimatedBrand } from "./AnimatedBrand"
 import { AdsDisplayProvider, AdRail, MobileAdBanner, OfficialNotice } from "./AdsDisplay"
 import { ConnectTonButton } from "./ConnectTonButton"
@@ -52,6 +52,8 @@ export function Layout({marketReview=false}:{marketReview?:boolean}={}) {
   const { language, t } = useLanguage()
   const {pathname,search,key}=useLocation()
   const compact=useCompactHeader()
+  const reviewOnly=import.meta.env.MODE==="w08-staging"
+  const Ads=reviewOnly?Fragment:AdsDisplayProvider
   const phone=useMarketPhone()
   const drawer=useRef<HTMLDialogElement>(null)
   const mobile=phone
@@ -77,7 +79,7 @@ export function Layout({marketReview=false}:{marketReview?:boolean}={}) {
   const primary=config.header.map(id=>id==="channels"?home:id==="premium"?premium:NAV_ITEMS[id])
   const tagline=pathname!=="/ads"&&config.brand_line&&<span>{t("Your Assets. Your Freedom.","你的资产，你的自由。")}</span>
   return (
-    <AdsDisplayProvider><div data-compact-market={mobile||undefined} className="flex min-h-svh flex-col bg-[#0b0d12] text-zinc-100">
+    <Ads><div data-compact-market={mobile||undefined} className="flex min-h-svh flex-col bg-[#0b0d12] text-zinc-100">
       <header ref={header} className="sticky top-0 z-40 border-b border-white/10 bg-[#212930]">
         <div dir="ltr" className={"mx-auto w-full min-w-0 items-center gap-3 px-4 "+spacing.header+
           (compact?" market-compact flex justify-between":" grid grid-cols-[1fr_auto_minmax(max-content,1fr)]")}>
@@ -97,7 +99,7 @@ export function Layout({marketReview=false}:{marketReview?:boolean}={}) {
                 <button type="button" className="account-close" aria-label={t("Close","关闭")} onClick={closeDrawer}>
                   <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" strokeWidth="2"><path d="M4 4l16 16M20 4 4 20"/></svg>
                 </button>
-                <div className="drawer-content">
+                <div className="drawer-content" inert={reviewOnly}>
                   <ConnectTonButton inline beforeConnect={closeDrawer}/>
                   <ConnectTelegramButton inline>{platform}</ConnectTelegramButton>
                   {marketReview&&platform}
@@ -110,9 +112,9 @@ export function Layout({marketReview=false}:{marketReview?:boolean}={}) {
           </nav>
           <nav className="flex min-w-0 items-center justify-end gap-2">
             <LanguageMenu/>
-            <ConnectTelegramButton />
+            {reviewOnly?<div className="contents" inert><ConnectTelegramButton /></div>:<ConnectTelegramButton />}
 
-            <div className="flex items-center">
+            <div className="flex items-center" inert={reviewOnly}>
               <ConnectTonButton />
             </div>
           </nav>
@@ -139,6 +141,6 @@ export function Layout({marketReview=false}:{marketReview?:boolean}={}) {
         </div>
       </footer>
       {showAds&&<MobileAdBanner/>}
-    </div></AdsDisplayProvider>
+    </div></Ads>
   )
 }

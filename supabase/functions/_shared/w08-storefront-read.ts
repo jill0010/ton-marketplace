@@ -14,6 +14,8 @@ type LegacyListing =
 type Trusted = {
   // Same read snapshot for route checks, official rows and customer inputs.
   query:(text:string,values:readonly unknown[])=>Promise<readonly {item:unknown}[]>
+  // Bound inside the same trusted snapshot by a restricted projection owner.
+  projected?:readonly {item:unknown}[]
   releases:readonly Selection[]
   customers:()=>Promise<readonly LegacyListing[]>
   clock:()=>number
@@ -59,7 +61,7 @@ async function catalog(t:Trusted,detailId?:string){
     if(!uuid(productId) || !positive(version) || release.has(productId)) hold()
     release.set(productId,version)
   }
-  const rows=await t.query("SELECT item FROM w08_private.catalog($1::jsonb) AS c(item)",
+  const rows=t.projected??await t.query("SELECT item FROM w08_private.catalog($1::jsonb) AS c(item)",
     [JSON.stringify(Object.fromEntries(release))])
   const official=rows.map(({item})=>{
     const row=publicListing(item as Listing)

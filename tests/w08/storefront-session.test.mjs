@@ -1,6 +1,7 @@
 import {test} from "node:test"
 import assert from "node:assert/strict"
 import {readSnapshot} from "../../supabase/functions/_shared/w08-storefront-session.ts"
+import {reviewHandler} from "../../supabase/functions/w08-storefront-read/index.ts"
 import {route} from "../../preview/w08/routes.ts"
 
 test("read-only session pins reads and releases without extending the lease",async()=>{
@@ -64,5 +65,71 @@ test("manual order compatibility never substitutes today's version or exposes pr
     {version:1},{orderId:order.productId},{grossNano:"100.1"},{currency:"USDT"}]){
     record={...original,...changed}
     assert.deepEqual(await read(),{action:"hold"})
+  }
+})
+
+
+function restricted(){
+  const id="00000000-0000-4000-8000-000000000010"
+  const env={W04_TARGET_PROJECT_REF:"a".repeat(20),W08_REVIEW_ENABLED:"true",
+    SUPABASE_URL:"https://"+"a".repeat(20)+".supabase.co",W08_REVIEW_ORIGIN:"https://review.invalid",
+    W08_PUBLISHABLE_KEY:"sb_publishable_fixture",W08_REVIEW_USER_ID:id}
+  const headers={origin:env.W08_REVIEW_ORIGIN,authorization:"Bearer inert",apikey:env.W08_PUBLISHABLE_KEY,
+    "content-type":"application/json"}
+  const identity={id,is_anonymous:false,role:"authenticated"}
+  const now=Math.floor(Date.now()/1000), trace=[]
+  const row={productId:id,version:3,kind:"channel",state:"listed",title:"@sample_channel",
+    listedAt:now-50,priceMode:"fixed_gram",priceUnits:"2000000001",description:""}
+  const item={listing:row,now,until:now+90}
+  const handler=reviewHandler(k=>env[k],async()=>({
+    query:async sql=>{trace.push(sql);return {rows:[{item}]}},release:bad=>trace.push(bad)
+  }),async(url,init)=>{
+    assert.equal(url,env.SUPABASE_URL+"/auth/v1/user")
+    assert.equal(init.redirect,"error")
+    return Response.json(identity)
+  })
+  const request=(data={action:"catalog"})=>handler(new Request("https://review.invalid/",{
+    method:"POST",headers,body:JSON.stringify(data)}))
+  return {headers,env,identity,trace,row,item,request,detail:{action:"detail",productId:id,version:3}}
+}
+
+test("B3: only a current review scope may open the projection",async()=>{
+  for(const change of [f=>delete f.headers.authorization,f=>f.headers.origin="https://other.invalid",
+    f=>f.env.W08_REVIEW_ENABLED="false",f=>f.env.SUPABASE_URL="https://other.invalid",
+    f=>f.identity.id="other",f=>f.identity.is_anonymous=true,f=>f.identity.role="service_role",
+    f=>f.headers.apikey="other"]){
+    const f=restricted()
+    change(f)
+    assert.equal((await f.request()).status,403)
+    assert.deepEqual(f.trace,[])
+  }
+  const f=restricted()
+  for(const v of [{action:"orders"},{action:"order",orderId:f.detail.productId},{action:"catalog",releases:[]},
+    {...f.detail,buyer:"x"},{...f.detail,version:0},{action:"pay"}]){
+    assert.equal((await f.request(v)).status,400)
+  }
+  assert.deepEqual(f.trace,[])
+})
+
+test("B3: single fixed channel, fresh exact detail, no private fields or old versions",async()=>{
+  const f=restricted()
+  f.row.owner="internal"
+  const result=await f.request()
+  assert.ok(result.headers.get("cache-control").includes("no-store"))
+  const data=await result.json()
+  assert.deepEqual(f.trace,["BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY",
+    "SELECT w08_staging.catalog() AS item","ROLLBACK",false])
+  assert.equal(data.catalog.items.length,1)
+  assert.equal(data.eligibleUntil,f.item.until)
+  assert.equal(data.catalog.items[0].priceUnits,"2000000001")
+  assert.ok(!("owner" in data.catalog.items[0]))
+  assert.deepEqual((await (await f.request(f.detail)).json()).item,data.catalog.items[0])
+  for(const change of [v=>v.item.until=v.item.now,v=>v.item.until=v.item.now+301,
+    v=>v.row.priceMode="anchored_usdt",v=>v.row.kind="group",v=>v.detail.version++,
+    v=>v.row.description="internal",v=>v.row.state="delisted"]){
+    const current=restricted()
+    change(current)
+    assert.deepEqual(await (await current.request(current.detail)).json(),{action:"hold"})
+    assert.equal(current.trace.at(-2),"ROLLBACK")
   }
 })
