@@ -6,7 +6,7 @@ import {useLanguage} from "../lib/useLanguage"
 // The actual OffchainMarketPage shell, shared by its original routes and W08.
 // Only values, asset fields and callbacks vary. No catalog or wallet imports.
 type CollectibleSlots={
-  variant:"collectible";mobile:boolean;goBack:()=>void;backText:string;title:string;status:ReactNode
+  variant:"collectible"|"offchain";mobile:boolean;goBack:()=>void;backText:string;title:string;status:ReactNode
   giftMedia?:ReactNode;subscribe:ReactNode;price:ReactNode;fields:ReactNode;actions:ReactNode
   countdown:ReactNode;auxiliary:ReactNode;history:ReactNode
 }
@@ -15,6 +15,10 @@ type Props={
   title:string; typeName:string; reserved:boolean; amount:string; pricing:ReactNode
   verification:ReactNode; fields:ReactNode; actions:ReactNode; history:ReactNode
   media?:ReactNode; unavailable?:boolean; unavailableLabel?:string
+}
+function TransferNotice(){
+  const {t}=useLanguage()
+  return <p role="status" className="text-xs leading-5 text-amber-200">{t("Payment and delivery are disabled. Do not transfer funds or ownership.", "付款和交付暂未开放，请勿转账或转移所有权。")}</p>
 }
 export function OffchainMarketFrame(props:Props|CollectibleSlots){
   const {t}=useLanguage()
@@ -30,7 +34,10 @@ export function OffchainMarketFrame(props:Props|CollectibleSlots){
       </header>
       <div className="ud-grid grid min-w-0 grid-cols-1 items-stretch gap-3 md:grid-cols-2">
         {props.giftMedia?<>{props.giftMedia}{fields}{price}</>:<>{price}{fields}</>}
-        {props.countdown}{props.actions}
+        {props.countdown}
+        {props.variant==="offchain"
+          ? <div className="ud-actions gap-2">{props.actions}<TransferNotice/></div>
+          : props.actions}
       </div>
       {props.auxiliary}
       {props.mobile&&props.subscribe&&<div className="ud-subscribe">{props.subscribe}</div>}
@@ -81,7 +88,7 @@ export function OffchainMarketFrame(props:Props|CollectibleSlots){
 
         <section aria-label={t("Trade actions", "交易操作")} className="order-2 flex min-w-0 flex-col gap-2 md:col-start-1 md:row-start-2">
           {actions}
-          <p role="status" className="text-xs leading-5 text-amber-200">{t("Payment and delivery are disabled. Do not transfer funds or ownership.", "付款和交付暂未开放，请勿转账或转移所有权。")}</p>
+          <TransferNotice/>
           <button type="button" onClick={() => void copyLink()} className="self-center text-xs text-zinc-400 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">{copied ? t("Link copied", "链接已复制") : t("Share", "分享")}</button>
         </section>
 

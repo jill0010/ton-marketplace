@@ -19,7 +19,7 @@ import {useVerifiedTonWallet} from "../hooks/useVerifiedTonWallet"
 import type {ListingNftAsset} from "../hooks/useNftListing"
 import {useLanguage} from "../lib/useLanguage"
 import {auctionRequest,type AuctionRow,type AuctionSettings,type PublicBid,type AuctionOwnership,type AuctionPreview,auctionKinds,auctionKindLabel} from "../lib/nftAuction"
-import {auctionNano,auctionTon,auctionTerms,nextAuctionBid} from "../../supabase/functions/_shared/nft-auction-terms.ts"
+import {AUCTION_MAX_NANO,auctionNano,auctionTon,auctionTerms,nextAuctionBid} from "../../supabase/functions/_shared/nft-auction-terms.ts"
 const panel="rounded-2xl border border-white/10 bg-white/[0.03] p-5"
 const input="w-full rounded-xl border border-white/10 bg-[#171d25] px-3 py-3 text-white"
 const primary="rounded-xl bg-[#228bdc] px-4 py-3 text-sm font-semibold text-white disabled:opacity-40"
@@ -105,7 +105,8 @@ export function AuctionPage(){
  let bid:bigint|null=null;try{bid=auctionNano(amount)}catch{}
  const own=!!row&&!!wallet?.account.address&&Address.parse(wallet.account.address).toRawString()===row.seller_wallet
  const eligible=!!row&&!own&&["waiting_bid","active"].includes(row.state)&&(row.state==="waiting_bid"&&row.ends_at===null||validEnd(row.ends_at)&&row.ends_at>clock)
- const bidValid=eligible&&bid!==null&&bid>=minimum&&(!row?.buy_now_nano||bid<BigInt(row.buy_now_nano))
+ const aboveLimit=minimum>AUCTION_MAX_NANO
+ const bidValid=eligible&&!aboveLimit&&bid!==null&&bid>=minimum&&(!row?.buy_now_nano||bid<BigInt(row.buy_now_nano))
  const subscriptionReady=subscription?.id===id&&subscription?.wallet===verifiedWallet
  const subscribed=subscriptionReady&&subscription?.enabled===true
  const currentQuote=quote!==null&&quote.wallet===verifiedWallet&&quote.data.auction_ref===id&&quote.data.observed_at===row?.observed_at&&quote.data.expires_at>clock&&quote.requestedAmount===amount&&eligible?quote.data:null
@@ -141,7 +142,7 @@ export function AuctionPage(){
      actions={<div className="ud-actions gap-2 text-sm">
       <p className="text-amber-200">{t("Auction preview. Payments are not available yet.","拍卖预览，付款尚未开放。")}</p>
       {own&&<p className="text-amber-200">{t("Sellers cannot bid on their own auction.","卖家不可参与自己的拍卖。")}</p>}
-   <label className="block space-y-2">{t("Your bid (GRAM)","你的出价 (GRAM)")}<input className={input} inputMode="decimal" value={amount} onChange={e=>{setAmount(e.target.value);setPreview(null);setQuote(null)}}/></label>
+   <label className="block space-y-2">{t("Your bid (GRAM)","你的出价 (GRAM)")}<input className={input} inputMode="decimal" disabled={aboveLimit} value={amount} onChange={e=>{setAmount(e.target.value);setPreview(null);setQuote(null)}}/></label>
    <div className="flex flex-wrap gap-3"><button className="ud-primary flex-1" disabled={!bidValid||!verifiedWallet||actionBusy} onClick={()=>void reviewBid("bid")}>{t("Preview bid","预览出价")}</button>{row.buy_now_nano&&<button className="ud-primary flex-1" disabled={!eligible||!verifiedWallet||actionBusy} onClick={()=>void reviewBid("buy")}>{t("Preview buy now","预览一口价")} · {auctionTon(row.buy_now_nano)} GRAM</button>}</div>
    {preview&&!currentQuote&&<p className="text-amber-200">{t("Preview expired or changed. Request a new preview.","预览已过期或发生变化，请重新获取。")}</p>}{preview&&currentQuote&&<div className="rounded-xl border border-white/10 p-4 text-sm space-y-2"><p>{t("Bid amount","出价金额")}: {auctionTon(currentQuote.principal_nano)} GRAM</p><p>{t("Refundable reserve","可退预留金")}: 0.2 GRAM</p><p>{t("Total before wallet network fees","不含钱包网络费合计")}: {auctionTon(currentQuote.total_nano)} GRAM</p><button className="ud-primary flex-1" disabled>{t("Payment not released","付款尚未开放")}</button></div>}
 </div>}

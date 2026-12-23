@@ -1,6 +1,6 @@
 import type {GiftProduct,GiftView} from "./gift-view.ts"
 import {remainingSeconds,validEnd} from "./market-time.ts"
-import {auctionTerms,auctionTon,nextAuctionBid} from "../../supabase/functions/_shared/nft-auction-terms.ts"
+import {AUCTION_MAX_NANO,auctionTerms,auctionTon,nextAuctionBid} from "../../supabase/functions/_shared/nft-auction-terms.ts"
 
 export type RecordLine={at:number;party:string}&(
   {amount:bigint;event?:never}|{amount:null;event?:"mint"|"transfer"}
@@ -50,7 +50,7 @@ function buyNowAmount(terms:AuctionTerms){
 
 export function acceptsAuctionBid(terms:AuctionTerms,amount:bigint){
   const cap=buyNowAmount(terms)
-  return amount>=bidValues(terms).minimum&&(cap===null||amount<cap)
+  return amount>0n&&amount<=AUCTION_MAX_NANO&&amount>=bidValues(terms).minimum&&(cap===null||amount<cap)
 }
 
 // USD is a separate indicative feed. Never derive it from a USDT anchor.
@@ -73,7 +73,8 @@ export function usernameActions(view:Pick<CollectibleView,"state"|"verified"|"no
   if(p.contact&&(open||s.kind==="sold"))auxiliary.push("contact")
   if(p.share)auxiliary.push("share")
   const buyNow=open&&p.trade&&s.kind==="auction"&&s.terms?.buyNow?buyNowAmount(s.terms):null
-  const bidBlocked=s.kind==="auction"&&buyNow!==null&&bidValues(s.terms).minimum>=buyNow
+  const minimum=s.kind==="auction"&&s.terms?bidValues(s.terms).minimum:null
+  const bidBlocked=minimum!==null&&(minimum>AUCTION_MAX_NANO||(buyNow!==null&&minimum>=buyNow))
   return {...(buyNow!==null?{buyNow}:{}),primary:open&&p.trade&&!bidBlocked?(s.kind==="auction"?"bid":"buy"):null,
     auxiliary,watch:p.watch,remaining:valid?remainingSeconds(end,now):0,
     expired:s.kind!=="sold"&&!valid} as const

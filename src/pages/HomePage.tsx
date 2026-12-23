@@ -14,7 +14,7 @@ import { ProductCard } from "../components/ProductCard"
 import { GramTokenMark } from "../components/GramTokenMark"
 import { OffchainHomeListings, type OffchainCatalogStatus } from "../components/OffchainHomeListings"
 import { unifiedOffchainCatalog, type UnifiedMarketListing } from "../lib/offchain-market"
-import { marketPageSize, marketPageFromSnapshot, offchainCatalogChangeKey, type OffchainCatalogPage } from "../lib/offchain-asset-selection"
+import { assetFilter, marketPageFromSnapshot, offchainCatalogChangeKey, type OffchainCatalogPage } from "../lib/offchain-asset-selection"
 import { getCachedListedProducts, getListedProducts } from "../services/products"
 import { useLanguage } from "../lib/useLanguage"
 import { formatTelegramNumber } from "../lib/formatTelegramNumber"
@@ -97,18 +97,13 @@ function HomeViewPage({market:source,gifts}:HomeProps) {
   const offchainLastRead = useRef(0)
   const [offchainRemote,setOffchainRemote] = useState<{key:string;status:OffchainCatalogStatus;page:OffchainPage|null}|null>(null)
   const offchainSelected = selectedType === "offchain"
-  const marketOffset = offchainOffset
-  // The paginated endpoint accepts individual types only. Combined peer
-  // filtering is safe locally only with a complete, matched public response.
-  const paginated=!!offchainBase&&(offchainBase.total!==offchainBase.items.length||
-    offchainBase.matched!==offchainBase.total||offchainBase.total>marketPageSize)
-  const marketKind=paginated&&offchainKind==="peers"?"all":offchainKind
+  const {paginated,kind:marketKind,offset:marketOffset}=assetFilter(offchainBase,offchainKind,offchainOffset)
   useEffect(()=>{
-    if(paginated&&offchainSelected){
-      if(offchainKind==="peers"){setOffchainKind("all");setOffchainOffset(0)}
-      if(filters.status!=="hot"||filters.sort==="ending")setFilters(initialFilters)
-    }
-  },[paginated,offchainSelected,offchainKind,filters])
+    if(!offchainSelected||!offchainBase?.available)return
+    if(marketKind!==offchainKind)setOffchainKind(marketKind)
+    if(marketOffset!==offchainOffset)setOffchainOffset(marketOffset)
+    if(paginated&&(filters.status!=="hot"||filters.sort==="ending"))setFilters(initialFilters)
+  },[paginated,offchainSelected,offchainBase,marketKind,marketOffset,offchainKind,offchainOffset,filters])
   const marketQuery = offchainSelected ? searchQuery : ""
   const marketSort=filters.sort==="high"?"price_desc":filters.sort==="low"?"price_asc":"recent"
   const marketKey = JSON.stringify([marketOffset,marketKind,marketQuery,marketSort])
@@ -125,8 +120,7 @@ function HomeViewPage({market:source,gifts}:HomeProps) {
       return {...page,items,matched:items.length}
     }
     // Never reorder a partial page as if it represented all listings.
-    if(!offchainBase || offchainBase.total!==offchainBase.items.length ||
-       offchainBase.total!==offchainBase.matched || offchainBase.total>marketPageSize)return null
+    if(!offchainBase?.available||paginated)return null
     const page=marketPageFromSnapshot(offchainBase,"all",marketQuery,"recent",0)
     if(!page)return null
     const visible=page.items.filter(item=>matchesAssetTab(item.chat_type,marketKind))
@@ -480,7 +474,7 @@ function HomeViewPage({market:source,gifts}:HomeProps) {
           sort={marketSort}
           onTogglePrice={togglePriceRanking}
           onRefresh={() => setOffchainRevision(v => v + 1)}
-          offset={offchainOffset}
+          offset={marketOffset}
           onPageChange={setOffchainOffset}
         />
       ) : (

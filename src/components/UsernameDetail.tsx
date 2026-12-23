@@ -3,7 +3,7 @@ import {GiftDetailMedia,giftAnimationUrl} from "./GiftDetailMedia"
 import {useLayoutEffect,useRef,useState} from "react"
 import {useMarketPhone} from "../hooks/useMarketPhone"
 import {useLanguage} from "../lib/useLanguage"
-import {gram} from "../lib/unified-storefront"
+import {auctionTon} from "../../supabase/functions/_shared/nft-auction-terms.ts"
 import {bidValues,usdReference,usernameActions,type CollectibleView,type PeerDetail,type RecordLine} from "../lib/username-view"
 import {MarketCounter} from "./MarketCountdown"
 import {usernameCopy} from "../lib/username-copy"
@@ -13,7 +13,8 @@ import "./username-detail.css"
 
 export type {CollectibleView} from "../lib/username-view"
 export function Price({amount,unit=false,cutout=false}:{amount:bigint;unit?:boolean;cutout?:boolean}){
-  const [whole,fraction]=gram(amount).split(".")
+  // Read-only values (including the computed next bid) can exceed the submission cap.
+  const [whole,fraction]=auctionTon(amount).split(".")
   const value=BigInt(whole).toLocaleString("en-US")+(fraction?"."+fraction:"")
   return <bdi className="ud-value" data-long={cutout&&value.length>13||undefined} dir="ltr"><GramTokenMark cutout={cutout}/><span>{value}{unit?" GRAM":<span className="sr-only"> GRAM</span>}</span></bdi>
 }

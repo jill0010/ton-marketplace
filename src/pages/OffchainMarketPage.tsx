@@ -121,20 +121,18 @@ export function OffchainMarketPage() {
   return <>
     <DetailCategories category="offchain"/>
     <article className="ud-wrap" data-asset={kind}>
-      <OffchainMarketFrame variant="collectible" mobile={phone} goBack={goBack} backText={copy("back")}
+      <OffchainMarketFrame variant="offchain" mobile={phone} goBack={goBack} backText={copy("back")}
         title={handle} status={<span className="ud-tag" data-state={held||c.reserved?"held":"sale"}>
           {held?copy("displayOnly"):c.reserved?t("Reserved","已预订"):copy("sale")}</span>}
         price={<SalePanel amount={BigInt(c.price_nano)} fixed last={held}/>}
         fields={<PeerFields peer={peer} handle={handle}/>}
         subscribe={null} countdown={null}
-        actions={<div className="ud-actions">
-          {c.source==="customer"&&intentEnabled&&!c.reserved&&!held?
+        actions={c.source==="customer"&&intentEnabled&&!c.reserved&&!held?
             <details><summary className="ud-primary">{t("Prepare purchase","准备购买")}</summary>
               <p className="my-2 text-sm">{copy("peerTerms")}</p>
               <OffchainPurchaseIntent key={c.chat_id+":"+c.price_nano} listing={c}/>
             </details>:
             <button type="button" disabled className="ud-primary">{held?copy("held"):c.reserved?t("Reserved","已预订"):copy("unavailable")}</button>}
-        </div>}
         auxiliary={<div className="ud-aux"><button type="button" onClick={()=>void copyLink()}>
           <AuxiliaryIcon name="share"/>
           {copied?t("Link copied","链接已复制"):copy("plainShare")}</button></div>}

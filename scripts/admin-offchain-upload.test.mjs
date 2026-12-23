@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {readFileSync} from "node:fs";
 import {offchainUploadTypes,parseOffchainUploadHandle,validOffchainProposedPrice} from "../src/lib/admin-offchain-upload.ts";
-import {marketPageFromSnapshot} from "../src/lib/offchain-asset-selection.ts";
+import {assetFilter,marketPageFromSnapshot} from "../src/lib/offchain-asset-selection.ts";
+import {matchesAssetTab} from "../src/lib/market-filters.ts";
+import {publicPeerHandle} from "../src/lib/username-view.ts";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 test("only the three explicit unminted types and public Telegram handles",()=>{
  assert.deepEqual(offchainUploadTypes.map(row=>row[0]),["channel","supergroup","bot"]);
@@ -108,7 +110,22 @@ test("home keeps the unified inventory count independent of page loading and ref
  assert.match(base,/\}, \[offchainRevision\]\)/);
  assert.match(home,/offchainTotal === null && offchainBaseStatus === "loading"/);
  assert.doesNotMatch(home,/setOffchainTotal\(0\)|setOffchainBase\(null\)/);
- assert.match(home,/marketPageFromSnapshot\(offchainBase,marketKind,marketQuery,marketSort,marketOffset\)/);
+ const items=Array.from({length:50},(_,i)=>({chat_type:i===49?"bot":i%2?"channel":"supergroup",username:"u"+i}));
+ const full={available:true,total:50,matched:50,items};
+ const partial={...full,total:51,matched:51};
+ for(const type of ["channel","supergroup"]){
+  assert.equal(assetFilter(null,type,50).offset,50);
+  const paged=assetFilter(partial,type,50);
+  assert.deepEqual(paged,{paginated:true,kind:type,offset:50});
+  assert.equal(marketPageFromSnapshot(partial,paged.kind,"","recent",paged.offset),null);
+  const local=assetFilter(full,paged.kind,paged.offset);
+  assert.deepEqual(local,{paginated:false,kind:"peers",offset:0});
+  const page=marketPageFromSnapshot(full,"all","","recent",local.offset);
+  assert.deepEqual(page.items.filter(row=>matchesAssetTab(row.chat_type,local.kind)),items.slice(0,49));
+  assert.deepEqual(assetFilter(partial,local.kind,0),{paginated:true,kind:"all",offset:0});
+ }
+ assert.deepEqual(assetFilter(full,"bot",50),{paginated:false,kind:"bot",offset:0});
+ assert.deepEqual(assetFilter(partial,"bot",50),{paginated:true,kind:"bot",offset:50});
  assert.match(home,/!offchainSelected\|\|offchainBaseStatus!=="ready"\|\|!offchainBase\?\.available\|\|localOffchainPage/);
  assert.match(home,/event.key===offchainCatalogChangeKey/);
  assert.match(home,/Date.now\(\)-offchainLastRead.current>30000/);
@@ -125,11 +142,16 @@ test("manual and customer detail use one public page without advertising metadat
  assert.match(app,/path="\/channels\/:chatId"[^\n]*OffchainMarketPage/);
  assert.match(home,/"\/channels\/manual\/"\+encodeURIComponent\(item.username\)/);
  assert.doesNotMatch(home,/manualDetail|setManualDetail|role="dialog"|item\.title/);
- assert.match(page,/@\{c.username\}/);
+ for(const kind of ["channel","group","bot"]){
+  assert.equal(publicPeerHandle(kind,"Group_42"),"@Group_42");
+  assert.equal(publicPeerHandle(kind,"https://example.org"),"—");
+ }
+ assert.match(page,/publicPeerHandle\(kind,\s*c\?\.username\)/);
  assert.doesNotMatch(page,/c\??\.title|avatar_data|<img|info\??\.description|Last verified|checked_at|published_at|Math\.random|Date\.now\(/);
- assert.match(page,/memberCount===null\?t\("Unknown","未知"\)/);
- assert.match(page,/c\.ownership_verified\?t\("Ownership verified", "所有权已验证"\):t\("Listing approved", "挂牌已核准"\)/);
- assert.match(page,/c\.source==="customer" && intentEnabled && !c\.reserved/);
+ // Rendered fields and the transfer warning are exercised by the W08 browser fixture.
+ assert.match(page,/variant="offchain"/);
+ assert.match(page,/c\.ownership_verified\s*===\s*true\s*\?\s*"verified"\s*:\s*"unknown"/);
+ assert.match(page,/c\.source\s*===\s*"customer"\s*&&\s*intentEnabled\s*&&\s*!c\.reserved\s*&&\s*!held/);
  assert.match(page,/offchainDetail\(chatId, manualUsername\)/);
  assert.match(page,/setListing\(r\.listing\)/);
  assert.match(client,/data\.manualDetail!==true/);

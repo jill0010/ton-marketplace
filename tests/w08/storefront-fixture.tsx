@@ -2,6 +2,9 @@ import { createRoot } from "react-dom/client"
 import { flushSync } from "react-dom"
 import { LanguageContext } from "../../src/lib/language-context"
 import { UnifiedStorefront } from "../../src/components/UnifiedStorefront"
+import { OffchainMarketFrame } from "../../src/components/OffchainMarketFrame"
+import { PeerFields, Price } from "../../src/components/UsernameDetail"
+import { displayNano, publicPeerHandle } from "../../src/lib/username-view"
 import { kinds, catalogView, publicListing, customerListing, matchesPreview,
   type Listing, type Catalog, type Selection, type Preview } from "../../src/lib/unified-storefront"
 import "../../src/index.css"
@@ -50,6 +53,22 @@ function shape(q:string) {
 }
 function run(){
   let root=createRoot(get("#root"))
+  const handle=publicPeerHandle("channel","Channel_42")!
+  flushSync(()=>root.render(
+    <LanguageContext.Provider value={{language:"en",setLanguage:()=>{},t:en=>en}}>
+      <OffchainMarketFrame variant="offchain" mobile={innerWidth<768} goBack={()=>{}} backText="Back"
+        title={handle} status={null} subscribe={null} countdown={null} auxiliary={null} history={null}
+        fields={<PeerFields peer={{kind:"channel",ownership:"unknown",status:"sale",plainShare:true}} handle={handle}/>}
+        price={<Price amount={displayNano("9007199254.740993001")!} unit/>}
+        actions={<details><summary>Prepare purchase</summary></details>}/>
+    </LanguageContext.Provider>))
+  check(get(".ud-fields bdi").innerText==="@Channel_42","public handle")
+  check(get(".ud-fields").innerText.includes("Unknown")&&get("[data-proof]").innerText==="Unverified","no invented proof or count")
+  check(get(".ud-value").textContent==="9,007,199,254.740993001 GRAM","exact long amount")
+  const warning=get('.ud-actions [role="status"]')
+  check(warning.offsetHeight>0&&warning.innerText.includes("Payment and delivery are disabled. Do not transfer funds or ownership."),"visible transfer warning")
+  click(".ud-actions summary")
+  check(warning.offsetHeight>0,"warning while preparing")
   const render=(data:Catalog=catalog,now=100,read=preview,history=false)=>flushSync(()=>root.render(
     <LanguageContext.Provider value={{language:"zh",setLanguage:()=>{},t:(_,zh)=>zh}}>
       <UnifiedStorefront catalog={data} now={now} preview={read} orders={history?[
