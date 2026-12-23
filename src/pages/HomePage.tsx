@@ -18,7 +18,8 @@ import { assetFilter, marketPageFromSnapshot, offchainCatalogChangeKey, type Off
 import { getCachedListedProducts, getListedProducts } from "../services/products"
 import { useLanguage } from "../lib/useLanguage"
 import { formatTelegramNumber } from "../lib/formatTelegramNumber"
-import type { Product } from "../types/product"
+import {peerPage,productLink,type StorefrontRead,type ProjectedCatalog,type CardProduct} from "../lib/storefront-reader"
+import {SnapshotCatalog} from "../components/StorefrontRead"
 
 export {MarketCategories} from "../components/MarketCategories"
 import {MarketCategories,type HomeCategory} from "../components/MarketCategories"
@@ -41,12 +42,15 @@ type OffchainPage = OffchainCatalogPage<UnifiedMarketListing>
 const homeViews = new Map<string, HomeView>()
 const homeScroll = new Map<string, number>()
 
-// A complete ordered snapshot is injected only for the isolated owner review.
+// Only an explicit reader can opt into the isolated snapshot.
 type HomeProps={market?:MarketSnapshot;gifts?:Readonly<Record<string,GiftView>>}
-export function HomePage(props:HomeProps={}){
-  return <HomeViewPage key={useLocation().key} {...props}/>
+export function HomePage({read,...props}:HomeProps & {read?:StorefrontRead}={}){
+  const entry=useLocation().key
+  return read?<SnapshotCatalog read={read} key={entry}>{data=>
+    <HomeViewPage snapshot={data} market={data.market}/>}
+  </SnapshotCatalog>:<HomeViewPage key={entry} {...props}/>
 }
-function HomeViewPage({market:source,gifts}:HomeProps) {
+function HomeViewPage({market:source,gifts,snapshot}:HomeProps & {snapshot?:ProjectedCatalog}) {
   const market=useMarketClock(source)
   // Reuse each existing catalogue read once per batch of crossed deadlines.
   // Only a newer service response can extend the listing or change its state.
@@ -67,11 +71,12 @@ function HomeViewPage({market:source,gifts}:HomeProps) {
   const previousView = homeViews.get(entryKey)
   const initialScroll = useRef(homeScroll.get(entryKey) ?? 0)
   const initialScrollRestored = useRef(false)
-  const [initialCatalog] = useState(getCachedListedProducts)
-  const [products, setProducts] = useState<Product[]>(initialCatalog ?? [])
+  const [initialCatalog] = useState(()=>snapshot?.products??getCachedListedProducts())
+  const [legacy, setProducts] = useState<CardProduct[]>(initialCatalog ?? [])
+  const products=snapshot?.products??legacy
   const rate=useV4DisplayRate(products.some(p=>productAnchor(p)!==null));
   const [loading, setLoading] = useState(initialCatalog === null)
-  const [refreshing, setRefreshing] = useState(true)
+  const [refreshing, setRefreshing] = useState(!snapshot)
   const [hasCatalog, setHasCatalog] = useState(initialCatalog !== null)
   const [error, setError] = useState("")
   const [productRefresh, setRevision] = useState(0)
@@ -92,8 +97,8 @@ function HomeViewPage({market:source,gifts}:HomeProps) {
   const offchainRevision = peerRefresh + "/" + peerExpiry
   const [offchainBase,setOffchainBase] = useState<OffchainPage|null>(null)
   const [offchainBaseStatus,setOffchainBaseStatus] = useState<OffchainCatalogStatus>("loading")
-  const [offchainTotal,setOffchainTotal] = useState<number|null>(null)
-  const [offchainRefreshing,setOffchainRefreshing] = useState(true)
+  const [offchainTotal,setOffchainTotal] = useState<number|null>(snapshot?.peers.length??null)
+  const [offchainRefreshing,setOffchainRefreshing] = useState(!snapshot)
   const offchainLastRead = useRef(0)
   const [offchainRemote,setOffchainRemote] = useState<{key:string;status:OffchainCatalogStatus;page:OffchainPage|null}|null>(null)
   const offchainSelected = selectedType === "offchain"
@@ -108,6 +113,7 @@ function HomeViewPage({market:source,gifts}:HomeProps) {
   const marketSort=filters.sort==="high"?"price_desc":filters.sort==="low"?"price_asc":"recent"
   const marketKey = JSON.stringify([marketOffset,marketKind,marketQuery,marketSort])
   const localOffchainPage = useMemo(()=>{
+    if(snapshot&&market)return peerPage(snapshot.peers,market,marketKind,marketQuery,filters,marketOffset)
     if(!market){
       if(!offchainBase?.available)return null
       // No auction, sale history or listing deadline is supplied by this feed.
@@ -126,10 +132,10 @@ function HomeViewPage({market:source,gifts}:HomeProps) {
     const visible=page.items.filter(item=>matchesAssetTab(item.chat_type,marketKind))
     const items=filterMarket(visible,p=>p.username,market,"offchain",filters)
     return {...page,items,matched:items.length}
-  },[offchainBase,marketKind,marketQuery,marketSort,marketOffset,market,filters,paginated])
+  },[offchainBase,marketKind,marketQuery,marketSort,marketOffset,market,filters,paginated,snapshot])
   const remoteOffchainPage = offchainRemote?.key===marketKey ? offchainRemote : null
   const offchainPage = localOffchainPage ?? remoteOffchainPage?.page ?? null
-  const offchainStatus = offchainBaseStatus!=="ready" ? offchainBaseStatus : localOffchainPage ? "ready" : remoteOffchainPage?.status ?? "loading"
+  const offchainStatus = snapshot?"ready":offchainBaseStatus!=="ready" ? offchainBaseStatus : localOffchainPage ? "ready" : remoteOffchainPage?.status ?? "loading"
 
   useEffect(() => {
     homeViews.set(entryKey, { searchQuery, selectedType, filters, selectedGiftSeries, giftSeriesQuery, offchainKind, offchainOffset })
@@ -161,6 +167,7 @@ function HomeViewPage({market:source,gifts}:HomeProps) {
   }, [entryKey, loading, offchainSelected, offchainStatus])
 
   useEffect(() => {
+    if(snapshot)return
     let active = true, running = false, retryTimer: number | undefined
     let lastAttempt = 0
     async function load(allowRecovery: boolean) {
@@ -197,11 +204,12 @@ function HomeViewPage({market:source,gifts}:HomeProps) {
       window.removeEventListener("online",recover)
       document.removeEventListener("visibilitychange",recover)
     }
-  }, [revision])
+  }, [revision,snapshot])
 
   // Prefetch the unfiltered display catalog once, independently of the selected
   // home category. The last successful total is not a page/loading state.
   useEffect(() => {
+    if(snapshot)return
     let active = true
     setOffchainRefreshing(true)
     queueMicrotask(()=>{
@@ -220,7 +228,7 @@ function HomeViewPage({market:source,gifts}:HomeProps) {
       })
     })
     return () => { active = false }
-  }, [offchainRevision])
+  }, [offchainRevision,snapshot])
 
   // Small complete catalogs switch/search/sort locally without clearing the
   // visible rows; large catalogs retain canonical server-side pagination.
@@ -448,7 +456,7 @@ function HomeViewPage({market:source,gifts}:HomeProps) {
 
         <MarketCategories selectedType={selectedType} selectCategory={selectCategory} countText={category=>{
             const isOffchain=category === "offchain"
-            const count = isOffchain ? offchainTotal ?? 0 : products.filter(item => item.type === category).length
+            const count = isOffchain ? snapshot?.peers.length ?? offchainTotal ?? 0 : products.filter(item => item.type === category).length
             const countLoading = isOffchain ? offchainTotal === null && offchainBaseStatus === "loading" : loading
             const countAvailable = isOffchain ? offchainTotal !== null : hasCatalog
             const formattedCount = new Intl.NumberFormat(language).format(count)
@@ -531,16 +539,16 @@ function HomeViewPage({market:source,gifts}:HomeProps) {
                               aria-label={t("View product details", "查看商品详情") + ": " + product.title}
                               onClick={(event) => {
                                 if ((event.target as HTMLElement).closest("a, button, input, select, textarea")) return
-                                navigate("/product/" + product.id)
+                                navigate(productLink(product))
                               }}
                               onKeyDown={(event) => {
                                 if (event.key === "Enter" || event.key === " ") {
                                   event.preventDefault()
-                                  navigate("/product/" + product.id)
+                                  navigate(productLink(product))
                                 }
                               }}>
                               <td className="px-5 py-3">
-                                <Link to={"/product/" + product.id} className="group inline-flex flex-col items-start">
+                                <Link to={productLink(product)} className="group inline-flex flex-col items-start">
                                   <span className="text-[15px] font-bold text-white transition group-hover:text-sky-300">
                                     {product.type === "username" ? "@" + rawName : formatTelegramNumber("+" + rawName)}
                                   </span>
@@ -566,7 +574,7 @@ function HomeViewPage({market:source,gifts}:HomeProps) {
                               </td>
                               <td className="px-4 py-3 text-right">
                                 <Link
-                                  to={"/product/" + product.id}
+                                  to={productLink(product)}
                                   aria-label={t("View product details", "查看商品详情")}
                                   className="inline-flex h-8 w-8 items-center justify-center rounded-full text-xl leading-none text-[#718293] transition hover:bg-white/10 hover:text-white"
                                 >

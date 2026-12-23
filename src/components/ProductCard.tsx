@@ -9,7 +9,7 @@ import { useLanguage } from "../lib/useLanguage"
 import { formatTelegramNumber } from "../lib/formatTelegramNumber"
 import {MarketCountdown} from "./MarketCountdown"
 import { GramTokenMark } from "./GramTokenMark"
-import type { Product } from "../types/product"
+import {productLink,type CardProduct as Product} from "../lib/storefront-reader"
 
 type ProductCardProps = { product: Product; compact?: boolean;mobileGift?:boolean;gift?:GiftView;state?:MarketFact["status"];end?:number }
 
@@ -47,7 +47,7 @@ export function ProductCard({ product, end, mobileGift, gift, state, compact = f
     const image=product.imageUrl||gift?.poster
     const sourceKey=JSON.stringify([product.id,image,gift?.poster])
     const date=sold&&validEnd(gift?.soldAt)?new Date(gift.soldAt*1000).toISOString():null
-    return <Link to={"/product/"+product.id} className="gift-tile" data-status={sold?"sold":unavailable?"unavailable":auction?"auction":"sale"}
+    return <Link to={productLink(product)} className="gift-tile" data-status={sold?"sold":unavailable?"unavailable":auction?"auction":"sale"}
       aria-label={[giftTitle,price===null?t("Rate unavailable","汇率暂不可用"):price+" GRAM",giftState].join(" · ")}>
       <div className="gift-square">
         {image&&failedGift!==sourceKey?<img key={sourceKey} src={image} loading="lazy" decoding="async" alt=""
@@ -69,14 +69,14 @@ export function ProductCard({ product, end, mobileGift, gift, state, compact = f
     </Link>
   }
   return (
-    <Link to={`/product/${product.id}`} aria-label={t("View product details", "查看商品详情") + ": " + product.title} className="group block min-w-0 cursor-pointer overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] transition hover:border-white/30 hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">
+    <Link to={productLink(product)} aria-label={t("View product details", "查看商品详情") + ": " + product.title} className="group block min-w-0 cursor-pointer overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] transition hover:border-white/30 hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">
       <div className={`relative aspect-square overflow-hidden bg-gradient-to-br ${TYPE_ART[product.type]}`}>
         {showImage && <img src={product.imageUrl!} alt={product.title} loading="lazy" onError={() => setImageFailed(true)} className="absolute inset-0 h-full w-full object-contain" />}
       </div>
       <div className={compact ? "p-3" : "p-4"}>
         {!compact && <p className="text-xs tracking-wider text-zinc-500">{typeLabel}</p>}
         <h2 className={compact ? "truncate text-base font-semibold text-white" : "mt-1 truncate text-lg font-medium text-white"}>{product.type === "number" ? formatTelegramNumber(product.title) : name}</h2>
-        <p className={compact ? "mt-1 line-clamp-1 text-xs text-zinc-400" : "mt-1 line-clamp-2 text-sm text-zinc-400"}>{product.subtitle || (product.deliveryMode === "manual" ? t("Manual delivery by seller", "管理员人工交付") : "")}</p>
+        <p className={compact ? "mt-1 line-clamp-1 text-xs text-zinc-400" : "mt-1 line-clamp-2 text-sm text-zinc-400"}>{product.subtitle || ("deliveryMode" in product && product.deliveryMode === "manual" ? t("Manual delivery by seller", "管理员人工交付") : "")}</p>
         <div className="mt-3 flex items-center justify-between gap-2">
           <p className={`flex items-center gap-2 ${compact ? "text-sm" : "text-lg"} font-semibold text-emerald-300`}><GramTokenMark className="h-5 w-5" /><span>{price===null?t("Rate unavailable","汇率暂不可用"):price+" GRAM"}</span></p>
           <span className="shrink-0 rounded-xl px-4 py-2 text-sm font-extrabold tracking-wide transition active:scale-[0.98] bg-sky-500 text-white shadow-lg shadow-sky-950/20 hover:bg-sky-400">

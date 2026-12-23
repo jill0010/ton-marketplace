@@ -1,3 +1,4 @@
+import {DetailEntry,type StorefrontRead} from "../components/StorefrontRead"
 import {BackArrow} from "../components/BackArrow"
 import {AssetWatchLink} from "../components/AssetWatchLink"
 import {useV4DisplayRate,productAnchor,displayProductPrice} from "../hooks/useV4DisplayRate";
@@ -116,7 +117,10 @@ export function UsernameProductPage(){
   <button type="button" className="block text-sky-300" onClick={()=>navigate("/")}>{t("Back to marketplace","返回商城")}</button>
  </section>;
 }
-export function ProductPage({resolvedId}:{resolvedId?:string}) {
+export function ProductPage({resolvedId,read}:{resolvedId?:string;read?:StorefrontRead}) {
+  return <DetailEntry read={read} peer={false}><LegacyProduct resolvedId={resolvedId}/></DetailEntry>
+}
+function LegacyProduct({resolvedId}:{resolvedId?:string}) {
   const { language, t } = useLanguage()
   const phone=useMarketPhone()
   const copy=usernameCopy(language)

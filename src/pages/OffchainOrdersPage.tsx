@@ -1,3 +1,4 @@
+import {SnapshotOrders,type StorefrontRead} from "../components/StorefrontRead"
 import {rememberCopy,renderStoredCopy} from "../lib/public-business-copy";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {Link} from "react-router-dom";
@@ -7,7 +8,10 @@ import {ChannelCustomerAppeals} from "../components/ChannelAppeals";
 import {ChannelCustomerAgreements} from "../components/ChannelAgreements";
 import {tonAmount} from "../lib/offchain-market";
 import {anonymousSupabase} from "../lib/supabase";
-export function OffchainOrdersPage(){
+export function OffchainOrdersPage({read}:{read?:StorefrontRead}={}){
+ return read?<SnapshotOrders read={read}/>:<LegacyOffchainOrders/>
+}
+function LegacyOffchainOrders(){
  const {t}=useLanguage();
  const [orders,setOrders]=useState<OffchainOrder[]>([]),[busy,setBusy]=useState(true),[error,setError]=useState("");
  const [offers,setOffers]=useState<OffchainPilotOffer[]>([]);
