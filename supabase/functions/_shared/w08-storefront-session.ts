@@ -1,4 +1,4 @@
-import type {StorefrontRead} from "../../../src/lib/storefront-reader.ts"
+import type {StorefrontRead} from "../../../src/lib/unified-storefront.ts"
 import {manualHistory} from "./w08-manual-history.ts"
 // Internal DEV adapter. One leased, read-only PostgreSQL snapshot per request.
 // No DB credentials, HTTP route, session input or client-provided providers.

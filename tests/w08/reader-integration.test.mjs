@@ -177,3 +177,27 @@ test("only the public handle crosses the boundary for a channel or group",async(
   f.official[3].title="HIDDEN_UNTRUSTED_AD"
   assert.equal((await f.read({action:"catalog"})).action,"hold")
 })
+
+test("B3: eligibility expiry removes fixed GRAM, including time spent in flight",async t=>{
+  let ms=0
+  t.mock.method(performance,"now",()=>ms)
+  const row={kind:"channel",productId:id(77),version:3,state:"listed",title:"@sample_channel",
+    priceMode:"fixed_gram",priceUnits:"2000000001",listedAt:900,description:""}
+  const source=async ({action})=>action==="catalog"?
+    {action,catalog:{items:[row],rate:null,now:1000},eligibleUntil:1002}:
+    {action,item:row,rate:null,now:1000,eligibleUntil:1002}
+  const home=await readWithDeadline(()=>loadCatalog(source))
+  assert.equal(home.current().peers[0].price_nano,row.priceUnits)
+  const review=await readWithDeadline(async()=>{
+    const {item,now,eligibleUntil}=await readItem(source,row,true)
+    ms=2000
+    return {value:item,now,until:eligibleUntil}
+  })
+  assert.equal(review.current(),null)
+  assert.equal(home.current(),null)
+  for(const eligibleUntil of [1000,1301,1000.5,null]){
+    const invalid=async q=>({...await source(q),eligibleUntil})
+    await assert.rejects(loadCatalog(invalid))
+    await assert.rejects(readItem(invalid,row,true))
+  }
+})

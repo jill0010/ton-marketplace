@@ -1,6 +1,9 @@
-﻿import { lazy, Suspense, useEffect, useLayoutEffect, type ReactNode } from "react"
+﻿import { lazy, Suspense, useState, useEffect, useLayoutEffect, type ReactNode } from "react"
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom"
 import { THEME, TonConnectUIProvider } from "@tonconnect/ui-react"
+import { supabase } from "./lib/supabase"
+import { w04StagingTarget } from "./lib/w04-staging-target.mjs"
+import type { StorefrontRead } from "./lib/storefront-reader"
 import { Layout } from "./components/Layout"
 import { AdminRoute } from "./components/AdminRoute"
 import { AdminShellHost } from "./components/AdminShell"
@@ -86,10 +89,54 @@ function RouteLoading(){
  const {t}=useLanguage();
  return <div role="status" className="flex min-h-svh items-center justify-center bg-[#0b0d12] px-4 text-sm text-zinc-400">{t("Loading page…","正在加载页面……")}</div>;
 }
+// Never opt in by URL. An invalid target or lost session has no legacy fallback.
+const restricted=import.meta.env.MODE==="w08-staging"
+const closed:StorefrontRead=async()=>({action:"hold"})
+function ReviewRoutes(){
+  const [read,setRead]=useState<StorefrontRead>(()=>closed)
+  useEffect(()=>{
+    const target=w04StagingTarget({enabled:import.meta.env.VITE_W08_REVIEW_ENABLED,
+      projectRef:import.meta.env.VITE_W04_TARGET_PROJECT_REF,url:import.meta.env.VITE_SUPABASE_URL,
+      origin:location.origin,expectedOrigin:import.meta.env.VITE_W08_REVIEW_ORIGIN,
+      key:import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY})
+    if(!target)return
+    let active=true,scope=0
+    const {data}=supabase.auth.onAuthStateChange((_event,session)=>{
+      const generation=++scope
+      const token=session?.access_token
+      const current:StorefrontRead=async request=>{
+        if(!active||generation!==scope||!token||!session?.expires_at||session.expires_at*1000<=Date.now()||
+          (request.action!=="catalog"&&request.action!=="detail"))return {action:"hold"}
+        const response=await fetch(target.url+"/functions/v1/w08-storefront-read",{
+          method:"POST",credentials:"omit",redirect:"error",cache:"no-store",referrerPolicy:"no-referrer",
+          headers:{apikey:target.key,authorization:"Bearer "+token,"content-type":"application/json"},
+          signal:AbortSignal.timeout(10000),body:JSON.stringify(request)})
+        const result=response.ok?await response.json():null
+        if(!active||generation!==scope||result?.action!==request.action||
+            !Number.isSafeInteger(result.eligibleUntil))return {action:"hold"}
+        // The proof deadline and local session deadline are independent.
+        const until=Math.min(result.eligibleUntil,session.expires_at)
+        if(until*1000<=Date.now())return {action:"hold"}
+        return {...result,eligibleUntil:until}
+      }
+      if(active)setRead(()=>token?current:closed)
+    })
+    return ()=>{active=false;data.subscription.unsubscribe()}
+  },[])
+  return <Routes>
+    <Route element={<Layout/>}>
+      <Route path="/" element={<HomePage read={read}/>}/>
+      <Route path="/channels/:chatId" element={<OffchainMarketPage read={read}/>}/>
+    </Route>
+    <Route path="*" element={<Navigate to="/" replace/>}/>
+  </Routes>
+}
+
 export default function App() {
   return (
     <LanguageProvider>
       <TonConnectUIProvider
+        restoreConnection={restricted?false:undefined}
         manifestUrl={window.location.origin === "https://freegment.com" ? "https://freegment.com/freegment-tonconnect-manifest.json" : "https://ton-marketplace-cvj.pages.dev/tonconnect-manifest.json"}
         language="en"
         uiPreferences={{theme: THEME.DARK, isCompact: true}}
@@ -101,7 +148,7 @@ export default function App() {
           <Suspense
             fallback={<RouteLoading/>}
           >
-            <Routes>
+            {restricted?<ReviewRoutes/>:<Routes>
               <Route path="/admin" element={<Navigate to="/admin/tasks" replace />} />
 
               <Route path="/admin/login" element={<AdminLoginPage />} />
@@ -155,7 +202,7 @@ export default function App() {
                   <Route path="/admin/wallet-settings" element={<AdminWalletSettingsPage />} />
               </Route>
               </Route>
-            </Routes>
+            </Routes>}
           </Suspense>
           </WalletRouteScope>
           </RouteLanguageScope>

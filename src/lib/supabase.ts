@@ -13,7 +13,12 @@ if (!supabaseUrl || !supabasePublishableKey) {
 
 export const ROOT_ADMIN_UID="0744f173-3f36-438f-b265-9cb3be95ad78"
 // Capture the local callback before the SDK consumes the URL fragment.
-const recoveryPage=typeof window!=="undefined"&&window.location.pathname==="/admin/reset-password";
+// This build consumes a pre-existing Staging session only. All SDK transports
+// (including background RPCs and anonymous ads) stay closed. The sole review
+// request uses the origin-checked, fixed HTTP endpoint in ReviewRoutes.
+const reviewOnly=import.meta.env.MODE==="w08-staging"
+const transport=reviewOnly?{global:{fetch:async():Promise<never>=>{throw Error("W08_HOLD")}}}:{}
+const recoveryPage=!reviewOnly&&typeof window!=="undefined"&&window.location.pathname==="/admin/reset-password";
 export const adminRecoveryGrant=createAdminRecoveryGrant(ROOT_ADMIN_UID,recoveryPage?localRecoveryToken(window.location.pathname,window.location.hash):null,Date.now);
 
 // 管理员及商城原有业务客户端
@@ -22,14 +27,15 @@ export const supabase = createClient(
   supabaseUrl,
   supabasePublishableKey,
   {
+    ...transport,
     auth: {
-      autoRefreshToken: true,
+      autoRefreshToken: !reviewOnly,
       persistSession: true,
       // Do not race SDK refresh commits against another tab signing out.
       // Preserve the original formal storage key; anonymous client unchanged.
       ...strictBrowserAuthOptions,
       // Telegram OIDC codes belong to the independent Telegram callback, not Supabase Auth.
-      detectSessionInUrl: typeof window === "undefined" || window.location.pathname !== "/telegram-login",
+      detectSessionInUrl: !reviewOnly && (typeof window === "undefined" || window.location.pathname !== "/telegram-login"),
     },
   }
 )
@@ -59,8 +65,9 @@ export const anonymousSupabase = createClient(
   supabaseUrl,
   supabasePublishableKey,
   {
+    ...transport,
     auth: {
-      autoRefreshToken: true,
+      autoRefreshToken: !reviewOnly,
       persistSession: true,
       detectSessionInUrl: false,
       storageKey: "ton-marketplace-anonymous-auth",

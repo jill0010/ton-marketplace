@@ -135,3 +135,11 @@ export function orderSummary(row:OrderSummary,legacy=false):OrderSummary {
       (!["awaiting","review","paid","delivered","refunded"].includes(state) && !(legacy && state==="cancelled"))) throw Error("Invalid order")
   return {orderId,productId,version,createdAt,grossNano,currency,state}
 }
+
+// Transport types stay independent of browser clocks, storage and DOM.
+type Request = {action:"catalog"} | ({action:"detail"} & Selection) |
+  {action:"orders"} | {action:"order";orderId:string}
+type Response = {action:"hold"} | {action:"catalog";eligibleUntil?:number;catalog:Catalog & {now:number}} |
+  {action:"detail";eligibleUntil?:number;item:Listing;now:number;rate:Catalog["rate"]} |
+  {action:"orders";orders:readonly OrderSummary[]} | {action:"order";order:OrderSummary}
+export type StorefrontRead = (request:Request)=>Promise<Response>
