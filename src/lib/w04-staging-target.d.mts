@@ -7,3 +7,5 @@ export interface W04StagingTargetConfig {
   key?: string;
 }
 export function w04StagingTarget(config: W04StagingTargetConfig): {url: string; key: string} | null;
+/** Private verification only. expectedOrigin must come from the verified intent. */
+export function w04ProofTarget(config: W04StagingTargetConfig): {url: string; key: string} | null;
