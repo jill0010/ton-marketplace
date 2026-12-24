@@ -1,3 +1,4 @@
+import { bridgeIssue, freshStart, exclusiveAttempt, walletReply, walletText, type Feedback } from "../lib/walletAttempt"
 import {DetailEntry,type StorefrontRead} from "../components/StorefrontRead"
 import {BackArrow} from "../components/BackArrow"
 import {AssetWatchLink} from "../components/AssetWatchLink"
@@ -134,7 +135,11 @@ function LegacyProduct({resolvedId}:{resolvedId?:string}) {
   const anchorDecision=useRef<((accepted:boolean)=>void)|null>(null)
   function resolveAnchorConfirmation(accepted:boolean){const resolve=anchorDecision.current;anchorDecision.current=null;setAnchorConfirmation(null);resolve?.(accepted)}
   const [delistBusy,setDelistBusy] = useState(false)
-  const [delistPending,setDelistPending] = useState(false)
+  const [delistPhase,setDelistPhase] = useState<Feedback|null>(null)
+  const delistPending = delistPhase!==null && !["kept","declined","expired","clock"].includes(delistPhase)
+  const delistEpoch = useRef(0)
+  const verifyDecline = useRef(false)
+  const observedReturn = useRef<string|null>(null)
   const [delistMessage,setDelistMessage] = useState("")
   const [delistConfirmation,setDelistConfirmation] = useState<{productId:string; seller:string}|null>(null)
   const delistInFlight = useRef(false)
@@ -264,9 +269,7 @@ function LegacyProduct({resolvedId}:{resolvedId?:string}) {
     setV3MainnetOrderWatching(false)
     setV3MainnetQuoteMessage("")
     setV3MainnetPrepared(null)
-    setDelistPending(false)
-    setDelistMessage("")
-    setDelistConfirmation(null)
+
     resolveAnchorConfirmation(false)
     return ()=>{const resolve=anchorDecision.current;anchorDecision.current=null;resolve?.(false)}
   }, [id, walletAddress, tonConnectUI.wallet?.account.chain])
@@ -1557,105 +1560,163 @@ function LegacyProduct({resolvedId}:{resolvedId?:string}) {
     return () => window.clearInterval(poll)
   }, [v3MainnetOrderWatching, id, walletAddress, tonConnectUI.wallet?.account.chain])
 
+  useEffect(()=>{
+    delistInFlight.current=false;
+    observedReturn.current=null;
+    verifyDecline.current=false;
+    setDelistBusy(false);
+    setDelistPhase(null);
+    setDelistMessage("");
+    setDelistConfirmation(null);
+    return ()=>{delistEpoch.current++};
+  },[id,product?.id,isWalletVerified,walletAddress,tonConnectUI.wallet?.account.chain]);
   function delistKey(){
     if(!product||!isSeller||!walletAddress)return null;
     return "ton-marketplace:delist:"+product.id+":"+Address.parse(walletAddress).toRawString();
   }
 
-  async function checkSellerDelist(send=false) {
-    if(!product||!isSeller||product.deliveryMode!=="escrow"||delistInFlight.current||isV4Listing)return;
+  // A local attempt prevents another send. Only an authenticated read of
+  // Product + Escrow + current owner can describe the business state.
+  async function checkSellerDelist(mode:"read"|"send"|"sync"|"afterReject"="read") {
+    if(!product||product.id!==id||!isSeller||product.deliveryMode!=="escrow"||delistInFlight.current||isV4Listing)return;
     const key=delistKey(),wallet=tonConnectUI.wallet;
     if(!key||!wallet||wallet.account.chain!=="-239")return;
     const seller=Address.parse(wallet.account.address).toRawString(),productUuid=product.id;
-    const epoch=v3ObservationEpoch.current;
-    const current=()=>epoch===v3ObservationEpoch.current&&tonConnectUI.wallet?.account.chain==="-239"&&Address.parse(tonConnectUI.wallet.account.address).toRawString()===seller;
+    const epoch=delistEpoch.current;
+    const current=()=>epoch===delistEpoch.current&&tonConnectUI.wallet?.account.chain==="-239"&&Address.parse(tonConnectUI.wallet.account.address).toRawString()===seller;
+    const send=mode==="send", sync=mode==="sync";
     delistInFlight.current=true;
-    if(send)setDelistBusy(true);
+    if(send||sync)setDelistBusy(true);
     try{
       if(!isWalletVerified){
         if(send){setDelistMessage(t("Verify your seller wallet, then select Delist again.","请验证卖家钱包后再次点击下架。"));await connectAndVerifyWallet();}
         return;
       }
-      await ensureAnonymousSession();
-      const {data,error}=await anonymousSupabase.functions.invoke("publish-nft-product",{body:{action:"seller-delist-status",product_uuid:productUuid,wallet_address:seller}});
+      const saved=localStorage.getItem(key);
+      const old=saved===null?null:JSON.parse(saved);
+      const expected=String(product.marketplaceProductId);
+      if(saved!==null&&(old?.productId!==expected||!Number.isSafeInteger(old.requestedAt)))throw Error();
+      const session=await anonymousSupabase.auth.getSession();
+      if(session.error||!session.data.session?.user.is_anonymous)throw Error();
       if(!current())return;
-      if(error||data?.success!==true||data.mayBroadcast!==false){
-        // Surface failures on deliberate action or an outstanding return,
-        // not during ordinary background reads of an untouched listing.
-        if(send||localStorage.getItem(key)!==null)throw Error(t("Unable to verify the seller and NFT return status. No new transaction was sent.","暂时无法核验卖家及 NFT 退回状态，未发起新交易。"));
-        return;
+      const {data,error}=await anonymousSupabase.functions.invoke("publish-nft-product",{body:{
+        action:sync?"seller-delist-status":"seller-delist-check",product_uuid:productUuid,wallet_address:seller,
+        ...(old?{attempt_product_id:old.productId,attempt_start:old.serverStartedAt,attempted_at:old.requestedAt,
+          valid_until:old.validUntil??Math.floor(old.requestedAt/1000)+300}:{})
+      }});
+      if(!current()||localStorage.getItem(key)!==saved)return;
+      if(error){
+        if([400,401,403,409].includes(error.context?.status)){setDelistPhase("conflict");return;}
+        throw error;
       }
-      if(data.delisted===true){
-        localStorage.removeItem(key);
+      if(data?.success!==true||data.mayBroadcast!==false||(!sync&&data.read_only!==true)||
+         data.product_id!==expected||!product.marketplaceContractAddress||
+         !Address.parse(data.marketplace_address).equals(Address.parse(product.marketplaceContractAddress))||
+         !Address.parse(data.marketplace_address).equals(Address.parse("EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg"))||
+         !/^[1-9][0-9]{0,19}$/.test(expected)||BigInt(expected)>0xffff_ffff_ffff_ffffn){setDelistPhase("conflict");return;}
+      async function clearMatched(){
+        await exclusiveAttempt(key!,()=>{
+          if(!current()||localStorage.getItem(key!)!==saved)throw Error();
+          localStorage.removeItem(key!);
+        },true);
+      }
+      if(data.delisted===true&&data.can_cancel===false&&data.return_pending!==true){
+        if(!sync&&data.sync_required===true){observedReturn.current=saved;setDelistPhase("returned");return;}
+        if(!sync&&data.sync_required!==false)throw Error();
+        await clearMatched();
+        if(!current())return;
         invalidateListedProductsCache();
         try{sessionStorage.removeItem("ton-marketplace:wallet-assets:v2:"+walletAddress.toLowerCase());}catch{/* optional */}
-        setDelistPending(false);
+        setDelistPhase(null);
         navigate("/assets",{replace:true});
         return;
       }
-      if(data.return_pending===true||localStorage.getItem(key)!==null){
-        setDelistPending(true);
-        setDelistMessage(t("Waiting for NFT return. Do not submit another transaction.","正在等待 NFT 退回，请勿重复提交。"));
-        return;
+      if(sync||data.delisted!==false)throw Error();
+      if(data.return_pending===true&&data.can_cancel===false){observedReturn.current=saved;setDelistPhase("checking");return;}
+      if(data.return_pending!==false||data.can_cancel!==true){setDelistPhase("conflict");return;}
+      if(old){
+        if(observedReturn.current!==saved&&data.inactive===true&&old.ack!==true&&Number.isSafeInteger(old.requestedAt)&&old.requestedAt>0&&
+           Date.now()>=old.requestedAt+600000){
+          await clearMatched();
+          if(current())setDelistPhase("expired");
+        }else if(Date.now()>=old.requestedAt+600000)setDelistPhase("manual");
+        else setDelistPhase(p=>p==="waiting"||p==="network"||p==="timeout"||p==="interrupted"||p==="checking"?p:"blocked");
+        return; // Clearing a stale attempt never dispatches a replacement.
       }
-      if(!send)return;
-      setDelistMessage("");
-      if(data.can_cancel!==true||String(data.product_id)!==String(product.marketplaceProductId)||
-         !product.marketplaceContractAddress||!Address.parse(data.marketplace_address).equals(Address.parse(product.marketplaceContractAddress))||
-         !Address.parse(data.marketplace_address).equals(Address.parse("EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg"))||
-         !/^[1-9][0-9]{0,19}$/.test(data.product_id)||BigInt(data.product_id)>0xffff_ffff_ffff_ffffn||!current())throw Error(t("This listing is not eligible for delisting.","当前商品不符合下架条件。"));
-      if(!current()||localStorage.getItem(key)!==null)return;
-      const payload=beginCell().storeUint(0x71b00012,32).storeUint(BigInt(data.product_id),64).endCell().toBoc().toString("base64");
-      const attempt=JSON.stringify({productId:data.product_id,requestedAt:Date.now()});
-      localStorage.setItem(key,attempt);
-      setDelistPending(true);
-      setDelistMessage(t("Confirm the delisting transaction in your wallet.","请在钱包确认下架交易。"));
-      // The chain, not the wallet bridge acknowledgement, determines success.
-      // Persist the attempt before opening the wallet and release the read lock
-      // immediately so the existing return observer can run concurrently.
-      const sameAttempt=()=>current()&&localStorage.getItem(key)===attempt;
-      const walletFailed=(cause:unknown)=>{
-        if(!sameAttempt())return;
-        if(cause instanceof Error&&cause.name==="UserRejectsError"){
-          localStorage.removeItem(key);
-          setDelistPending(false);
-          setDelistMessage(t("Delisting cancelled.","已取消下架。"));
-          return;
-        }
-        // A lost response does not justify resending. Keep the attempt lock.
-        setDelistMessage(t("Waiting for NFT return. Do not submit another transaction.","正在等待 NFT 退回，请勿重复提交。"));
-      };
-      try{
-        void tonConnectUI.sendTransaction({
-          validUntil:Math.floor(Date.now()/1000)+300,network:"-239",from:seller,
+      if(!send){setDelistPhase(mode==="afterReject"?"kept":null);return;}
+      const payload=beginCell().storeUint(0x71b00012,32).storeUint(BigInt(expected),64).endCell().toBoc().toString("base64");
+      await exclusiveAttempt(key,()=>{
+        if(!current()||localStorage.getItem(key)!==null)throw Error();
+        if(!freshStart(data.server_time_ms)){setDelistPhase("clock");return;}
+        const requestedAt=data.server_time_ms,validUntil=Math.floor(requestedAt/1000)+300;
+        const entry={productId:expected,serverStartedAt:requestedAt,requestedAt,validUntil,attempt:crypto.randomUUID()};
+        const attempt=JSON.stringify(entry);
+        localStorage.setItem(key,attempt);
+        setDelistPhase("waiting");
+        setDelistMessage("");
+        const same=()=>current()&&localStorage.getItem(key)===attempt;
+        void walletReply(()=>tonConnectUI.sendTransaction({
+          validUntil,network:"-239",from:seller,
           messages:[{address:Address.parse(data.marketplace_address).toString({bounceable:true,testOnly:false}),amount:toNano("0.2").toString(),payload}]
-        }, { modals: [], notifications: [] }).then(()=>{
-          if(sameAttempt())setDelistMessage(t("Waiting for NFT return. Do not submit another transaction.","正在等待 NFT 退回，请勿重复提交。"));
-        },walletFailed);
-      }catch(cause){walletFailed(cause);}
-    }catch(cause){if(current())setDelistMessage(cause instanceof Error?cause.message:"Delisting unavailable");}
-    finally{delistInFlight.current=false;setDelistBusy(false);}
+        }, { modals: [], notifications: [] })).then(async ()=>{
+          if(!same())return;
+          await exclusiveAttempt(key,()=>{
+            if(!same())throw Error();
+            localStorage.setItem(key,JSON.stringify({...entry,ack:true}));
+          },true);
+          if(!current())return;
+          setDelistPhase(p=>p==="returned"?p:"checking");
+        },async cause=>{
+          if(!same())return;
+          const outcome=bridgeIssue(cause);
+          if(outcome==="declined"){
+            if(observedReturn.current===attempt)return;
+            await exclusiveAttempt(key,()=>{
+              if(!same()||observedReturn.current===attempt)throw Error();
+              localStorage.removeItem(key);
+            },true);
+            if(!current())return;
+            setDelistPhase("declined");
+            // A cancellation alone cannot prove the item is still on sale.
+            verifyDecline.current=true;
+            if(!delistInFlight.current){verifyDecline.current=false;void checkSellerDelist("afterReject");}
+          }else setDelistPhase(p=>p==="returned"||p==="checking"?p:outcome);
+        }).catch(()=>{if(current())setDelistPhase("network")});
+      });
+    }catch{
+      if(current())setDelistPhase(p=>p==="returned"||p==="declined"?p:"network");
+    }finally{
+      if(current()){
+        delistInFlight.current=false;
+        setDelistBusy(false);
+        if(verifyDecline.current){verifyDecline.current=false;void checkSellerDelist("afterReject");}
+      }
+    }
   }
   delistWatchRef.current=()=>checkSellerDelist();
   useEffect(()=>{
-    if(!isSeller||!product||product.deliveryMode!=="escrow")return;
+    if(!isSeller||!product||product.deliveryMode!=="escrow"||isV4Listing||!isWalletVerified)return;
     const key=delistKey();
     if(!key)return;
-    // Poll only while a return is pending; leave untouched listings idle.
-    let pending=delistPending;
-    try{if(localStorage.getItem(key)!==null){pending=true;setDelistPending(true)}}catch{/* optional */}
-    if(!pending)return;
-    void delistWatchRef.current();
     const refresh=()=>{if(!document.hidden)void delistWatchRef.current()};
-    const poll=window.setInterval(refresh,5000);
-    document.addEventListener("visibilitychange",refresh);
-    window.addEventListener("focus",refresh);
+    const storage=(event:StorageEvent)=>{if(event.key===key)refresh()};
+    window.addEventListener("storage",storage);
+    let watch=delistPending&&delistPhase!=="returned"&&delistPhase!=="conflict";
+    try{if(localStorage.getItem(key)!==null&&!delistPhase){setDelistPhase("blocked");watch=true}}catch{setDelistPhase("network")}
+    if(watch)refresh();
+    const poll=watch&&delistPhase!=="manual"?window.setInterval(refresh,delistPhase==="network"?30000:5000):undefined;
+    if(watch){
+      document.addEventListener("visibilitychange",refresh);
+      window.addEventListener("focus",refresh);
+    }
     return ()=>{
       window.clearInterval(poll);
+      window.removeEventListener("storage",storage);
       document.removeEventListener("visibilitychange",refresh);
       window.removeEventListener("focus",refresh);
     };
-  },[id,product?.id,isSeller,isWalletVerified,walletAddress,delistPending]);
+  },[id,product?.id,isSeller,isWalletVerified,walletAddress,delistPending,delistPhase,isV4Listing]);
+
 
   async function readV3TestnetOrderStatus() {
     if (v3OrderBusy || !product) return
@@ -1871,8 +1932,8 @@ function LegacyProduct({resolvedId}:{resolvedId?:string}) {
       ) : (
         <>
           {product.status==="listed" && (isSeller ? (
-            <button type="button" onClick={()=>{if(walletAddress&&!delistInFlight.current){setDelistMessage("");setDelistConfirmation({productId:product.id,seller:Address.parse(walletAddress).toRawString()})}}} disabled={delistBusy||delistPending} className="w-full rounded-xl bg-[#b74747] px-4 py-3 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50">
-              {delistPending?t("Delisting…","下架中…"):delistBusy?t("Checking…","正在核验…"):t("Delist","下架")}
+            <button type="button" onClick={()=>{if(walletAddress&&!delistInFlight.current){setDelistPhase(null);setDelistMessage("");setDelistConfirmation({productId:product.id,seller:Address.parse(walletAddress).toRawString()})}}} disabled={delistBusy||delistPending} className="w-full rounded-xl bg-[#b74747] px-4 py-3 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50">
+              {delistPending?walletText(language,delistPhase==="waiting"?"waiting":delistPhase==="checking"?"checking":"review"):delistBusy?t("Checking…","正在核验…"):t("Delist","下架")}
             </button>
           ) : (
             <>
@@ -1883,7 +1944,9 @@ function LegacyProduct({resolvedId}:{resolvedId?:string}) {
               {!v3MainnetCheckoutEnabled&&<p role="status" className="text-xs text-zinc-400">{v3MainnetReleaseStatus==="checking"?t("Checking availability…","正在检查购买状态…"):t("Purchase currently unavailable.","暂不可购买。")}</p>}
             </>
           ))}
-          {delistConfirmation&&isSeller&&product.status==="listed"&&delistConfirmation.productId===product.id&&delistConfirmation.seller===Address.parse(walletAddress).toRawString()&&!delistPending&&<DelistConfirmation name={product.title} t={t} onCancel={()=>setDelistConfirmation(null)} onConfirm={()=>{setDelistConfirmation(null);void checkSellerDelist(true)}}/>}
+          {delistConfirmation&&isSeller&&product.status==="listed"&&delistConfirmation.productId===product.id&&delistConfirmation.seller===Address.parse(walletAddress).toRawString()&&!delistPending&&<DelistConfirmation name={product.title} t={t} onCancel={()=>setDelistConfirmation(null)} onConfirm={()=>{setDelistConfirmation(null);void checkSellerDelist("send")}}/>}
+          {isSeller&&delistPhase&&<p role="status" className="text-sm text-slate-200">{walletText(language,delistPhase)}</p>}
+          {isSeller&&delistPending&&<button type="button" disabled={delistBusy} className="text-sm text-sky-300" onClick={()=>void checkSellerDelist(delistPhase==="returned"?"sync":"read")}>{walletText(language,delistPhase==="returned"?"sync":"query")}</button>}
           {isSeller&&delistMessage&&<p role="status" className="text-sm text-zinc-300">{delistMessage}</p>}
           {!isSeller&&v3MainnetPrepared&&v3MainnetOrderWatching&&<p className="text-xs text-zinc-400">{t("Wallet payment total","钱包付款总额")}: {formatMainnetTon(v3MainnetPrepared.totalNano)} GRAM</p>}
           {!isSeller&&v3MainnetQuoteMessage&&<p role="status" className="text-xs text-zinc-300">{v3MainnetQuoteMessage}</p>}
@@ -1963,7 +2026,9 @@ function LegacyProduct({resolvedId}:{resolvedId?:string}) {
     <DetailCategories category={product.type}/>
     <article data-asset={number?"phone_number":product.type} className="ud-wrap">
       <OffchainMarketFrame variant="collectible" mobile={phone} goBack={goBack} backText={copy("back")}
-        title={title} status={<span className="ud-tag" data-state={status}>{copy(status)}</span>}
+        title={title} status={isSeller&&delistPending
+          ? <span className="ud-tag">{walletText(language,"review")}</span>
+          : <span className="ud-tag" data-state={status}>{copy(status)}</span>}
         subscribe={product.nftItemAddress&&<AssetWatchLink id={product.id} source="product"/>}
         price={<SalePanel amount={amount} fixed={anchor===null} last={status!=="sale"}/>}
         giftMedia={isGift&&<div className="ud-art">

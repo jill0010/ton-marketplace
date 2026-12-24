@@ -1,3 +1,4 @@
+import { inactiveWalletWindow } from "../_shared/wallet-attempt.ts";
 import { parseUnifiedSaleTerms, nanoToTon, assertUnifiedOriginalReceipt } from "../_shared/marketplace-v4-sale-terms.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { Address, beginCell, Cell, toNano } from "npm:@ton/core";
@@ -371,7 +372,8 @@ Deno.serve(async (req: Request) => {
     // Seller delisting uses the already deployed CancelProductV2 message.
     // No server signing, administrative cancellation, or client-asserted
     // ownership. The database is changed only after the NFT is returned.
-    if(body?.action==="seller-delist-status"){
+    const inspectOnly=body?.action==="seller-delist-check";
+    if(inspectOnly||body?.action==="seller-delist-status"){
       const seller=requireAddress(body.wallet_address,"seller address").toRawString();
       if(typeof body.product_uuid!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.product_uuid))return reply({success:false,error:"Invalid product"},400,origin);
       const admin=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
@@ -379,7 +381,7 @@ Deno.serve(async (req: Request) => {
       if(identityError||!Array.isArray(identities)||identities.length!==1)return reply({success:false,error:"Verify the seller wallet before delisting."},403,origin);
       const identity=identities[0],expires=Date.parse(identity.proof_expires_at);
       if(identity.network!=="-239"||!Number.isFinite(expires)||expires<=Date.now()||requireAddress(identity.wallet_address,"verified wallet").toRawString()!==seller)return reply({success:false,error:"Seller wallet verification required."},403,origin);
-      const {data:row,error:rowError}=await admin.from("products").select("id,status,delivery_mode,seller_wallet_raw,nft_item_address,collection_address,item_index::text,marketplace_contract_address,marketplace_product_id::text,marketplace_query_id::text,escrow_id::text,price::text,type").eq("id",body.product_uuid).maybeSingle();
+      const {data:row,error:rowError}=await admin.from("products").select("id,created_at,status,delivery_mode,seller_wallet_raw,nft_item_address,collection_address,item_index::text,marketplace_contract_address,marketplace_product_id::text,marketplace_query_id::text,escrow_id::text,price::text,type").eq("id",body.product_uuid).maybeSingle();
       if(rowError)throw rowError;
       const market=Address.parse(marketplaceValue).toRawString(),escrow=Address.parse(escrowValue).toRawString();
       if(!row||row.delivery_mode!=="escrow"||row.seller_wallet_raw!==seller||row.marketplace_contract_address!==market||!["listed","delisted"].includes(row.status))return reply({success:false,error:"Only the original seller can delist this NFT."},403,origin);
@@ -405,6 +407,8 @@ Deno.serve(async (req: Request) => {
       if(getter.success!==true||getter.exit_code!==0||d?.init!==true||typeof d.index!=="string"||!/^\d{1,78}$/.test(d.index)||BigInt(d.index)!==product.itemIndex||requireAddress(d.collection_address,"NFT collection").toRawString()!==collection)throw Error("NFT identity could not be confirmed");
       const owner=requireAddress(d.owner_address,"NFT owner").toRawString();
       if(product.status===5&&record.status===5&&owner===seller){
+        if(inspectOnly) return reply({success:true,read_only:true,delisted:true,sync_required:row.status==="listed",
+          can_cancel:false,product_id:id.toString(),marketplace_address:market,mayBroadcast:false},200,origin);
         // Guard the update against another status transition. Keep the old
         // listing and order history, never delete the NFT's product row.
         if(row.status==="listed"){
@@ -415,7 +419,12 @@ Deno.serve(async (req: Request) => {
         return reply({success:true,delisted:true,can_cancel:false,product_id:id.toString(),marketplace_address:market,mayBroadcast:false},200,origin);
       }
       const canCancel=row.status==="listed"&&product.status===2&&record.status===1&&owner===escrow;
-      return reply({success:true,delisted:false,can_cancel:canCancel,return_pending:product.status===6,product_id:id.toString(),marketplace_address:market,mayBroadcast:false},200,origin);
+      // Legacy clients stored only browser time. Require inactivity since
+      // creation of this listing, which necessarily precedes its cancellation.
+      const anchor=body.attempt_start===undefined?Date.parse(row.created_at):body.attempt_start;
+      const inactive=inspectOnly && canCancel && body.attempt_product_id===id.toString() &&
+        await inactiveWalletWindow(seller,body.attempted_at,body.valid_until,Deno.env.get("TONCENTER_MAINNET_API_KEY")??Deno.env.get("TONCENTER_API_KEY"),anchor);
+      return reply({success:true,...(inspectOnly?{read_only:true,inactive,server_time_ms:Date.now()}:{}),delisted:false,can_cancel:canCancel,return_pending:product.status===6,product_id:id.toString(),marketplace_address:market,mayBroadcast:false},200,origin);
     }
     const sellerAddress = requireAddress(body?.wallet_address, "wallet address");
     const nftItem = requireAddress(body?.item_address, "NFT Item address");
