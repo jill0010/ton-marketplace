@@ -70,3 +70,22 @@ export function buildOfficialUploadService({read,Pool,composeAdmin,composeVerifi
     return composeAdmin({projectUrl,publishableKey,pool,allowedOrigins,enabled:true,prepareUpload:prepareOfficialUploads(verifier.refreshForUpload),preparePublished:prepareOfficialPublished(verifier.refreshForPublished)});
   }catch{return HOLD;}
 }
+
+
+// Phase one: exact formal target, explicit read-only enable, and a single
+// dedicated draft pool. The existing full upload composition remains dormant
+// for isolated regression; it is not mounted by the production entry.
+export function buildOfficialReadOnlyService({read,Pool,composeAdmin}){
+  if(read("W04_OFFICIAL_READONLY_ENABLED")!=="true")return HOLD;
+  try{
+    if(read("W04_OFFICIAL_UPLOAD_ENABLED")==="true"||read("W04_UNIFIED_ADMIN_ENABLED")!=="true"||
+       read("W04_TARGET_PROJECT_REF")!==W04_FORMAL_REF||read("SUPABASE_URL")!==W04_FORMAL_URL)fail();
+    const allowedOrigins=JSON.parse(read("W04_ADMIN_ALLOWED_ORIGINS")??"null");
+    if(!Array.isArray(allowedOrigins)||allowedOrigins.length!==1||allowedOrigins[0]!==W04_FORMAL_ORIGIN)fail();
+    const publishableKey=read("W04_AUTH_PUBLISHABLE_KEY");
+    if(!w04PublicAuthKey(publishableKey))fail();
+    const pool=new Pool(officialNativeConfig(read,"upload"));
+    pool.on("error",()=>{});
+    return composeAdmin({projectUrl:W04_FORMAL_URL,publishableKey,pool,allowedOrigins,enabled:true});
+  }catch{return HOLD;}
+}

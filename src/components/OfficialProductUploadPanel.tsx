@@ -37,7 +37,7 @@ function decimalFromUnits(r:OfficialManagementRow){
  return v.slice(0,-scale)+"."+v.slice(-scale);
 }
 const states:Record<OfficialManagementRow["state"],string>={draft:"草稿",held:"库存保留",listed:"已挂牌",unavailable:"当前不可售",delisted:"已下架"};
-export function OfficialProductUploadPanel({api,writeHold,blocked=false}:{api:OfficialProductApi;writeHold?:W04WriteHold;blocked?:boolean}){
+export function OfficialProductUploadPanel({api,writeHold,blocked=false,readOnly=false}:{api:OfficialProductApi;writeHold?:W04WriteHold;blocked?:boolean;readOnly?:boolean}){
  const {uploadOfficialProducts,readOfficialListings,resolveOfficialProductIdentifiers}=api;
  const [rows,setRows]=useState<Row[]>([blank(1)]),seq=useRef(1);
  const busy=useRef(false),[running,setRunning]=useState(false),[message,setMessage]=useState(""),[result,setResult]=useState<Listing[]>([]);
@@ -45,11 +45,11 @@ export function OfficialProductUploadPanel({api,writeHold,blocked=false}:{api:Of
  const [page,setPage]=useState<OfficialManagementPage|null>(null),[selected,setSelected]=useState<OfficialManagementRow|null>(null);
  const [editDescription,setEditDescription]=useState(""),[editMode,setEditMode]=useState<Row["mode"]>("fixed_gram"),[editAmount,setEditAmount]=useState("");
  const [manageUnknown,setManageUnknown]=useState<string|null>(null);
- const locked=blocked||running||hold!==null||manageUnknown!==null;
+ const locked=readOnly||blocked||running||hold!==null||manageUnknown!==null;
  const guarded=<T,>(intent:WriteIntent,work:()=>Promise<T>)=>writeHold?writeHold.run(intent,work):work();
  const change=(id:number,next:Partial<Row>)=>setRows(prev=>prev.map(r=>r.id===id?{...r,...next}:r));
  async function submit(saveOnly=false){
-  if(blocked||busy.current||hold||manageUnknown)return;
+  if(readOnly||blocked||busy.current||hold||manageUnknown)return;
   let prepared:Prepared[];
   try{prepared=rows.map(input);if(new Set(prepared.map(x=>x.target.assetKey??x.kind+":"+x.target.identifier)).size!==prepared.length)throw Error("同一商品不能重复上传。");}
   catch(e){setMessage(e instanceof Error?e.message:"请检查商品资料。");return;}
@@ -84,7 +84,7 @@ export function OfficialProductUploadPanel({api,writeHold,blocked=false}:{api:Of
   }finally{busy.current=false;setRunning(false);}
  }
  async function reconcile(){
-  if(!hold||busy.current)return;
+  if(readOnly||!hold||busy.current)return;
   busy.current=true;setRunning(true);
   try{
    const found=exactRows(await readOfficialListings(hold),hold);
@@ -139,6 +139,7 @@ export function OfficialProductUploadPanel({api,writeHold,blocked=false}:{api:Of
   }finally{busy.current=false;setRunning(false)}
  }
  return <div className="mx-auto max-w-3xl space-y-5 p-4">
+  {readOnly?<p role="status" className="text-sm text-zinc-400">第一阶段：仅允许查看官方商品列表。商品写入尚未启用。</p>:<>
   <header><h1 className="text-xl font-semibold text-zinc-100">官方商品上传</h1><p className="mt-1 text-sm text-zinc-400">可保存草稿或直接挂牌，批量核验失败时整批回滚。礼物使用对应 NFT 官方动画，其他商品无需图片。</p></header>
   {rows.map((r,i)=><section key={r.id} className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-950 p-4">
    <div className="flex items-center justify-between"><h2 className="text-sm font-medium text-zinc-300">商品 {i+1}</h2>{rows.length>1&&<button type="button" disabled={locked} onClick={()=>setRows(prev=>prev.filter(x=>x.id!==r.id))} className="text-sm text-zinc-400">移除</button>}</div>
@@ -156,17 +157,18 @@ export function OfficialProductUploadPanel({api,writeHold,blocked=false}:{api:Of
    <button type="button" disabled={locked} className="rounded-lg border border-indigo-400 px-4 py-2 text-indigo-200 disabled:opacity-50" onClick={()=>void submit(true)}>保存草稿</button>
    {hold&&<button type="button" disabled={running} className="rounded-lg border border-indigo-400 px-4 py-2 text-indigo-200" onClick={()=>void reconcile()}>查询本批状态</button>}
   </div>
-  {message&&<p role="status" className="rounded-lg bg-zinc-900 p-3 text-sm text-zinc-200">{message}</p>}
   {result.length>0&&<ul className="space-y-2 text-sm text-zinc-300">{result.map(r=><li key={r.assetKey} className="flex flex-wrap justify-between gap-2 border-b border-zinc-800 pb-2"><span className="break-all">{r.product?.name??r.assetKey}</span><span>{r.state==="listed"?"已挂牌":r.state==="draft"?"草稿已保存":r.state==="unavailable"?"已记录，当前不可用":"未查到"}</span></li>)}</ul>}
+  </>}
+  {message&&<p role="status" className="rounded-lg bg-zinc-900 p-3 text-sm text-zinc-200">{message}</p>}
   <section className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-950 p-4">
    <div className="flex items-center justify-between gap-2"><h2 className="text-lg font-semibold">商品管理</h2><button type="button" disabled={running} className="rounded border border-zinc-600 px-3 py-2" onClick={()=>void loadList()}>读取商品列表</button></div>
    {manageUnknown&&<p role="alert" className="rounded bg-amber-950 p-2 text-amber-100 break-all">结果未确认，禁止继续写入：{manageUnknown}。可读取列表核对状态；不会自动重试。</p>}
    {page&&<><ul className="divide-y divide-zinc-800">{page.items.map(row=><li key={row.assetKey} className="flex flex-wrap items-center justify-between gap-2 py-3">
     <div className="min-w-0"><p className="text-zinc-100 break-all">{row.name??row.assetKey}</p><p className="text-sm text-zinc-400">{labels[row.kind]} · {states[row.state]} · {row.priceMode?decimalFromUnits(row)+(row.priceMode==="fixed_gram"?" GRAM":" USDT"):"未设置价格"}</p></div>
-    {officialManagementOperations(row).length>0&&<button type="button" disabled={locked} className="rounded border border-zinc-600 px-3 py-1.5" onClick={()=>select(row)}>管理</button>}
+    {!readOnly&&officialManagementOperations(row).length>0&&<button type="button" disabled={locked} className="rounded border border-zinc-600 px-3 py-1.5" onClick={()=>select(row)}>管理</button>}
    </li>)}</ul>{page.items.length===0&&<p className="text-sm text-zinc-400">没有商品记录。</p>}
    {page.nextCursor&&<button type="button" disabled={running} className="rounded border border-zinc-600 px-3 py-1.5" onClick={()=>void loadList(page.nextCursor)}>下一页</button>}</>}
-   {selected&&<div className="space-y-3 border-t border-zinc-800 pt-3">
+   {!readOnly&&selected&&<div className="space-y-3 border-t border-zinc-800 pt-3">
     <p className="break-all">{selected.name??selected.assetKey} · {states[selected.state]} · 版本 {selected.version}</p>
     {selected.state==="draft"&&<label className="block text-sm">描述<textarea className={field} disabled={locked} value={editDescription} maxLength={4000} onChange={e=>setEditDescription(e.target.value)}/></label>}
     {(officialManagementOperations(selected).includes("save")||officialManagementOperations(selected).includes("reprice"))&&<div className="grid gap-2 sm:grid-cols-2">
@@ -182,7 +184,7 @@ export function OfficialProductUploadPanel({api,writeHold,blocked=false}:{api:Of
      <button type="button" disabled={running} className="rounded border border-zinc-600 px-3 py-2" onClick={()=>setSelected(null)}>关闭</button>
     </div>
    </div>}
-   <p className="text-sm text-zinc-400">销售授权续期与重新挂牌需要独立审核的新授权和最新确权；续期不会自动恢复下架商品。未开放真实交易。</p>
+   {!readOnly&&<p className="text-sm text-zinc-400">销售授权续期与重新挂牌需要独立审核的新授权和最新确权；续期不会自动恢复下架商品。未开放真实交易。</p>}
   </section>
  </div>;
 }

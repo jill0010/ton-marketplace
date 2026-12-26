@@ -44,8 +44,8 @@ export function createW04UnifiedApi(d:Scope&{receiptExpires:number}){
  if(!targetAllowed(d)||!Number.isSafeInteger(d.receiptExpires)||d.receiptExpires>d.now()+300000||d.receiptExpires<=d.now())throw Error("FORBIDDEN");
  const live=()=>d.live()&&d.now()<d.receiptExpires;
  return createOfficialProductApi(async(action,items)=>{
-  if(!live())throw Error("FORBIDDEN");
-  // Existing action contract; no generic dispatch and no legacy or payment API.
+  if(!live()||(action!=="check_access"&&action!=="list_admin_products"))throw Error("FORBIDDEN");
+  // Phase-one read-only contract; no generic dispatch and no legacy or payment API.
   return runBoundAdmin(d.expected,d.read,live,d.now,async token=>{
    const data=await post({...d,live},"/functions/v1/w04-official-product-admin",token,{action,items},120000);
    if(!data||Object.keys(data).length!==2||data.success!==true||!Array.isArray(data.items))throw Error("OPERATION_UNAVAILABLE_HOLD");

@@ -70,7 +70,15 @@ export function createOfficialDraftPostgresRepository({ pool, auth, request, pro
             WHERE p.oid=pg_catalog.to_regprocedure('w04_official_private.authorize()')
             AND p.proowner='postgres'::regrole AND p.prosecdef AND p.provolatile='v'
             AND p.prorettype='boolean'::regtype AND p.proconfig=ARRAY['search_path=""']::text[] AND p.prolang=(SELECT oid FROM pg_catalog.pg_language WHERE lanname='plpgsql')
-            AND pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(p.prosrc,'UTF8')),'hex')=$1) AS value`,[W04_NATIVE_AUTH_BODY_SHA256]);
+            AND pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(p.prosrc,'UTF8')),'hex')=$1
+            AND pg_catalog.has_function_privilege('w04_official_draft_caller',p.oid,'EXECUTE')
+            AND pg_catalog.has_function_privilege('w04_official_draft_caller',pg_catalog.to_regprocedure('w04_official_private.list_admin_products(text,integer)'),'EXECUTE')
+            AND NOT EXISTS(SELECT 1 FROM pg_catalog.pg_proc f
+              WHERE f.pronamespace=p.pronamespace
+                AND f.oid<>p.oid
+                AND f.oid IS DISTINCT FROM pg_catalog.to_regprocedure('w04_official_private.list_admin_products(text,integer)')
+                AND (pg_catalog.has_function_privilege('w04_official_draft_caller',f.oid,'EXECUTE')
+                  OR pg_catalog.has_function_privilege(session_user,f.oid,'EXECUTE')))) AS value`,[W04_NATIVE_AUTH_BODY_SHA256]);
           if(r.rows?.length!==1||r.rows[0].value!==true)fail("W04_DRAFT_FORBIDDEN");
         };
         await verifyNativeGate();

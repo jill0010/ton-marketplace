@@ -112,3 +112,48 @@ for marker, error in [(b"DO $review_pre$", "W04_REVIEW_PRE_ACL"), (b"DO $review_
     run(review.replace(marker,grant+marker,1),error)
     assert snapshot()==before
     print("PASS W04 forward delta unexpected "+error+" rejected with entire catalog and business-row rollback",flush=True)
+
+# Phase-one ACL rehearsal only, after the existing exact full-candidate postcheck.
+# Reuse the exact disposable guard and rollback; never touch shared/old grants.
+phase1_acl = b"""
+REVOKE EXECUTE ON FUNCTION
+ w04_official_private.read_publication_batch(text[]),
+ w04_official_private.upload_and_publish_batch(jsonb),
+ w04_official_private.resolve_upload_identifiers(jsonb),
+ w04_official_private.save_admin_drafts(jsonb),
+ w04_official_private.read_admin_drafts(text[]),
+ w04_official_private.publish_admin_drafts(jsonb),
+ w04_official_private.change_published_listing(jsonb)
+ FROM w04_official_draft_caller;
+DO $phase1_acl$
+DECLARE ns oid; own oid;
+BEGIN
+ SELECT oid,nspowner INTO STRICT ns,own FROM pg_namespace WHERE nspname='w04_official_private';
+ IF EXISTS(
+ WITH expected(role_name,fn) AS (VALUES
+ ('w04_official_draft_caller','authorize()'),
+ ('w04_official_draft_caller','list_admin_products(text,integer)'),
+ ('w04_official_proof_caller','proof_scope(text)'),
+ ('w04_official_proof_caller','record_ownership(jsonb)'),
+ ('w04_official_proof_caller','proof_scope_for_upload(text)'),
+ ('w04_official_proof_caller','published_proof_scope(text,bigint,boolean)'),
+ ('w04_official_proof_caller','record_published_ownership(jsonb)'),
+ ('w04_official_proof_caller','published_operation_proof_scope(text,bigint,text)'),
+ ('w04_official_review_caller','approve_admission(jsonb)'),
+ ('w04_official_review_caller','read_review_status(text)'),
+ ('w04_official_review_caller','revoke_admission(text,uuid,text)'),
+ ('w04_official_review_caller','approve_published_sale_right(jsonb)'),
+ ('w04_official_review_caller','revoke_published_sale_right(text,uuid,text)')),
+ want AS (SELECT r.oid grantee,to_regprocedure('w04_official_private.'||x.fn)::oid f FROM expected x LEFT JOIN pg_roles r ON r.rolname=x.role_name),
+ got AS (SELECT a.grantee,p.oid f FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+ WHERE p.pronamespace=ns AND a.grantee<>own AND a.privilege_type='EXECUTE' AND NOT a.is_grantable AND a.grantor=own)
+ SELECT 1 FROM ((SELECT * FROM want EXCEPT SELECT * FROM got) UNION ALL (SELECT * FROM got EXCEPT SELECT * FROM want)) d)
+ OR EXISTS(SELECT 1 FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+ WHERE p.pronamespace=ns AND a.grantee<>own AND (a.is_grantable OR a.grantor<>own OR a.privilege_type<>'EXECUTE'))
+ OR (SELECT count(*) FROM pg_proc p WHERE p.pronamespace=ns AND has_function_privilege('w04_official_draft_caller',p.oid,'EXECUTE'))<>2
+ THEN RAISE EXCEPTION 'W04_PHASE1_ACL_HOLD'; END IF;
+END $phase1_acl$;
+"""
+run(review[:-len(b"ROLLBACK;\n")]+phase1_acl+b"\nROLLBACK;\n")
+assert snapshot()==before,"phase-one ACL review left catalog, privilege or row residue"
+print("PASS W04 phase-one two EXECUTE permissions, other caller preimage preserved, full disposable rollback",flush=True)

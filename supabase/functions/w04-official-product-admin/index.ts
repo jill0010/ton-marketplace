@@ -1,8 +1,8 @@
-// Source only. No deployment or activation in this change. An independent
-// target approval must configure the two limited logins, reviewed rights and
-// exact origins/secrets before enabling this function.
+// Phase-one candidate only. No installation, login or deployment authorized.
+// The mounted path supports only the two W04 read actions; full upload,
+// proof/review credentials and the write composition are not mounted.
 import pg from "npm:pg@8.23.1";
-import {composeOfficialAdmin,composeOfficialVerifier} from "../_shared/w04-official-server-composition.ts";
-import {buildOfficialUploadService} from "../_shared/w04-official-upload-service.mjs";
-const handler=buildOfficialUploadService({read:(key:string)=>Deno.env.get(key),Pool:pg.Pool,composeAdmin:composeOfficialAdmin,composeVerifier:composeOfficialVerifier});
+import {composeOfficialAdmin} from "../_shared/w04-official-server-composition.ts";
+import {buildOfficialReadOnlyService} from "../_shared/w04-official-upload-service.mjs";
+const handler=buildOfficialReadOnlyService({read:(key:string)=>Deno.env.get(key),Pool:pg.Pool,composeAdmin:composeOfficialAdmin});
 Deno.serve(handler);
