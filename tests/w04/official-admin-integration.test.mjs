@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createOfficialAdminRuntime,createOfficialReviewRepository} from "../../supabase/functions/_shared/w04-official-admin-runtime.mjs";
+const projectUrl="https://abcdefghijklmnopqrst.supabase.co";
 const key="ton:nft:0:"+"1".repeat(64),bot="telegram:user:123456",id="11111111-1111-4111-8111-111111111111";
 const url="https://fixture.invalid/functions/v1/w04-official-product-admin";
-const auth={getUser:async()=>({data:{user:{id,is_anonymous:false}}}),getClaims:async()=>({data:{claims:{sub:id,session_id:id,aal:"aal2",role:"authenticated",exp:Math.floor(Date.now()/1000)+60,is_anonymous:false}}})};
+const auth={getUser:async()=>({data:{user:{id,is_anonymous:false}}}),getClaims:async()=>({data:{claims:{iss:projectUrl+"/auth/v1",aud:"authenticated",amr:[{method:"totp",timestamp:Math.floor(Date.now()/1000)}],sub:id,session_id:id,aal:"aal2",role:"authenticated",exp:Math.floor(Date.now()/1000)+60,is_anonymous:false}}})};
 const adminReq=(action,items,origin="https://admin.fixture.invalid",target=url)=>new Request(target,{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer synthetic",origin},body:JSON.stringify({action,items})});
 function fixture({principal=true,denied=false,badAck=false,commit="COMMIT",enabled=true}={}){
  const calls=[],releases=[];
@@ -17,7 +18,7 @@ function fixture({principal=true,denied=false,badAck=false,commit="COMMIT",enabl
   if(sql.includes(".revoke_"))return {rows:[{value:true}]};
   if(sql==="COMMIT")return {command:commit};return {};
  },release:v=>releases.push(v)})};
- return {calls,releases,run:createOfficialAdminRuntime({enabled,pool,auth,allowedOrigins:["https://admin.fixture.invalid"]}),review:createOfficialReviewRepository({pool})};
+ return {calls,releases,run:createOfficialAdminRuntime({enabled,pool,auth,projectUrl,allowedOrigins:["https://admin.fixture.invalid"]}),review:createOfficialReviewRepository({pool})};
 }
 test("dormant-by-default dedicated route, no legacy fallback or disallowed origin",async()=>{
  const disabled=fixture({enabled:false});assert.equal((await disabled.run(adminReq("read_listings",[{assetKey:key}]))).status,503);assert.equal(disabled.calls.length,0);

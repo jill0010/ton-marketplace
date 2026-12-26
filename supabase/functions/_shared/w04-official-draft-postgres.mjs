@@ -1,12 +1,15 @@
+import {W04_FORMAL_URL} from "./w04-unified-target.mjs";
 // Dormant server repository. No route, deployment, credentials, public grant or
 // live publishing capability. Compatible with a dedicated native PostgreSQL pool
 // (pg Pool.connect/query/release protocol), NOT a PostgREST multi-call emulation.
 import { normalizeOfficialIdentity, planOfficialUploadDrafts, saveOfficialDraftsAtomically } from "./w04-official-product-domain.mjs";
 
+const W04_NATIVE_AUTH_BODY_SHA256="d289355f3be64a588489d41547257b7628dcac2b2915860fec722ad0a33cec9f";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fail = (code) => { throw new Error(code); };
 
-async function verifiedClaims(request, auth) {
+async function verifiedClaims(request, auth, projectUrl) {
+  if(typeof projectUrl!=="string"||!/^https:\/\/[a-z0-9]{20}\.supabase\.co$/.test(projectUrl))fail("W04_DRAFT_FORBIDDEN");
   const token = request.headers.get("authorization")?.match(/^Bearer ([^\s]+)$/i)?.[1];
   if (!token) fail("W04_DRAFT_FORBIDDEN");
   // Same configured Supabase Auth client as the trusted backend. Never use
@@ -17,18 +20,26 @@ async function verifiedClaims(request, auth) {
       !uuid.test(user.id) || c.sub !== user.id || !uuid.test(c.session_id ?? "") ||
       user.is_anonymous !== false || c.is_anonymous !== false || c.role !== "authenticated" ||
       c.aal !== "aal2" || !Number.isSafeInteger(c.exp) ||
-      c.exp <= Math.floor(Date.now()/1000)) fail("W04_DRAFT_FORBIDDEN");
-  return { sub: c.sub, session_id: c.session_id, aal: c.aal, is_anonymous: false, role: c.role, exp: c.exp };
+      c.exp <= Math.floor(Date.now()/1000) || c.iss!==projectUrl+"/auth/v1" ||
+      !(c.aud==="authenticated"||(Array.isArray(c.aud)&&c.aud.length===1&&c.aud[0]==="authenticated")) ||
+      !Array.isArray(c.amr)) fail("W04_DRAFT_FORBIDDEN");
+  // Carry forward only verified native TOTP evidence. The private SQL gate
+  // binds it to the actual Auth session and verified factor; no client claims.
+  const now=Math.floor(Date.now()/1000);
+  const amr=c.amr.filter(x=>x?.method==="totp"&&Number.isSafeInteger(x.timestamp)&&x.timestamp>0&&x.timestamp<=now)
+    .map(x=>({method:"totp",timestamp:x.timestamp}));
+  if(!amr.length)fail("W04_DRAFT_FORBIDDEN");
+  return { sub: c.sub, session_id: c.session_id, aal: c.aal, is_anonymous: false, role: c.role, exp: c.exp, amr };
 }
 
 /** Dependency is server-owned; auth is a configured Supabase auth client
  * (.auth), pool must be bound to the isolated least-privileged caller role.
  * Each invocation authenticates a real bearer before opening the transaction.
  */
-export function createOfficialDraftPostgresRepository({ pool, auth, request }) {
+export function createOfficialDraftPostgresRepository({ pool, auth, request, projectUrl }) {
   return Object.freeze({
     async withDraftWriteTransaction(work) {
-      const claims = await verifiedClaims(request, auth);
+      const claims = await verifiedClaims(request, auth, projectUrl);
       const db = await pool.connect();
       let discard = false, begun = false, committing = false, active = false;
       const result = async (sql, parameters = []) => {
@@ -50,6 +61,19 @@ export function createOfficialDraftPostgresRepository({ pool, auth, request }) {
         await db.query("SET LOCAL lock_timeout = '3s'");
         await db.query("SET LOCAL statement_timeout = '10s'");
         await db.query("SET LOCAL idle_in_transaction_session_timeout = '10s'");
+        // Formal Route B must see the separately reviewed W04-only gate,
+        // not the original compatible authorization body. Catalog check
+        // neither executes a new role nor changes any ACL.
+        const verifyNativeGate=async()=>{
+          if(projectUrl!==W04_FORMAL_URL)return;
+          const r=await db.query(`SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_proc p
+            WHERE p.oid=pg_catalog.to_regprocedure('w04_official_private.authorize()')
+            AND p.proowner='postgres'::regrole AND p.prosecdef AND p.provolatile='v'
+            AND p.prorettype='boolean'::regtype AND p.proconfig=ARRAY['search_path=""']::text[] AND p.prolang=(SELECT oid FROM pg_catalog.pg_language WHERE lanname='plpgsql')
+            AND pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(p.prosrc,'UTF8')),'hex')=$1) AS value`,[W04_NATIVE_AUTH_BODY_SHA256]);
+          if(r.rows?.length!==1||r.rows[0].value!==true)fail("W04_DRAFT_FORBIDDEN");
+        };
+        await verifyNativeGate();
         // A pool login is NOT an admin credential. The future login must be
         // granted only this closed NOLOGIN role; never run the app as postgres.
         await db.query("SET LOCAL ROLE w04_official_draft_caller");
@@ -57,7 +81,7 @@ export function createOfficialDraftPostgresRepository({ pool, auth, request }) {
         active = true;
         const snapshot = (keys) => result("SELECT w04_official_private.snapshot($1::text[]) AS value", [keys]);
         const tx = Object.freeze({
-          authorizeOfficialDraftSave: () => result("SELECT w04_official_private.authorize() AS value"),
+          authorizeOfficialDraftSave: async () => { await verifyNativeGate(); return result("SELECT w04_official_private.authorize() AS value"); },
           async readOfficialDraftSaveSnapshot(keys) {
             const { currentRecords, blockedIdentities } = await snapshot(keys);
             return { currentRecords, blockedIdentities };

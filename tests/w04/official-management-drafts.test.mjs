@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createOfficialProductAdminHandler} from '../../supabase/functions/_shared/w04-official-product-handler.mjs';
+const projectUrl="https://abcdefghijklmnopqrst.supabase.co";
 const key='ton:nft:0:'+'a'.repeat(64),peer='telegram:chat:-190002',bot='telegram:user:190003';
 const actor='11111111-1111-4111-8111-111111111111',sid='22222222-2222-4222-8222-222222222222';
 const metadata={description:'management fixture',price:{mode:'anchored_usdt',amount:'12.345678'}};
@@ -12,7 +13,7 @@ const missing=assetKey=>({assetKey,version:null,state:'missing',productId:null,m
 const productRow=(assetKey=key,version=4,state='listed')=>({assetKey,version,state,productId:sid,product:{id:sid,type:assetKey===key?'username':'group',name:'@fixture_name',description:'fixture',productMetadata:{},priceMode:'anchored_usdt',priceUnits:'12345678',currency:'GRAM',deliveryMode:'manual',checkoutEnabled:false}});
 const managementRow=(assetKey=key,version=4,state='listed')=>({assetKey,version,state,kind:assetKey===key?'username':'group',productId:sid,name:'@fixture_name',description:'fixture',priceMode:'anchored_usdt',priceUnits:'12345678',productMetadata:{},checkoutEnabled:false});
 function fixture({readRows,ack,publishedRows,page,changeAck,deny=false,principal=true,prepareUpload,preparePublished,commit='COMMIT',claimPatch={}}={}){
- const calls=[],released=[],auth={getUser:async()=>({data:{user:{id:actor,is_anonymous:false}}}),getClaims:async()=>({data:{claims:{sub:actor,session_id:sid,role:'authenticated',aal:'aal2',is_anonymous:false,exp:Math.floor(Date.now()/1000)+300,...claimPatch}}})};
+ const calls=[],released=[],auth={getUser:async()=>({data:{user:{id:actor,is_anonymous:false}}}),getClaims:async()=>({data:{claims:{iss:projectUrl+"/auth/v1",aud:"authenticated",amr:[{method:"totp",timestamp:Math.floor(Date.now()/1000)}],sub:actor,session_id:sid,role:'authenticated',aal:'aal2',is_anonymous:false,exp:Math.floor(Date.now()/1000)+300,...claimPatch}}})};
  const db={async query(sql,params=[]){
   calls.push([sql,params]);
   if(sql.includes('FROM pg_catalog.pg_roles'))return {rows:[{value:principal}]};
@@ -28,7 +29,7 @@ function fixture({readRows,ack,publishedRows,page,changeAck,deny=false,principal
   if(sql==='COMMIT')return {command:typeof commit==='function'?commit(calls):commit};
   return {rows:[]};
  },release(discard){released.push(discard);}};
- const handler=createOfficialProductAdminHandler({auth,pool:{connect:async()=>db},allowedOrigins:[origin],prepareUpload,preparePublished});
+ const handler=createOfficialProductAdminHandler({auth,projectUrl,pool:{connect:async()=>db},allowedOrigins:[origin],prepareUpload,preparePublished});
  return {handler,calls,released};
 }
 test('save draft exact DTO and normalized decimals, one narrow SQL mutation; no hold/publication',async()=>{
