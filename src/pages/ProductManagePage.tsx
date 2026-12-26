@@ -1,3 +1,4 @@
+import {W04UnifiedAdminEntry} from "../components/W04UnifiedAdminEntry";
 import {useAdminWalletConfirmation} from "../components/useAdminWalletConfirmation";
 import {useEffect,useState} from "react";
 import {Link} from "react-router-dom";
@@ -11,6 +12,9 @@ const CATEGORY=[["all","全部"],["username","用户名"],["number","+888 号码
 const control="rounded-lg border border-white/15 bg-[#151923] px-3 py-2 text-sm text-white outline-none focus:border-sky-400";
 const button="rounded-lg border border-white/15 px-3 py-2 text-sm hover:bg-white/10 disabled:opacity-40";
 export function ProductManagePage(){
+ return import.meta.env.VITE_W04_UNIFIED_ADMIN_ENABLED==="true"?<W04UnifiedAdminEntry/>:<LegacyProductManagePage/>;
+}
+function LegacyProductManagePage(){
   const {walletOnly,confirmWallet}=useAdminWalletConfirmation();
  const [items,setItems]=useState<Item[]>([]),[search,setSearch]=useState(""),[query,setQuery]=useState(""),[category,setCategory]=useState("all"),[status,setStatus]=useState("all"),[page,setPage]=useState(0),[total,setTotal]=useState(0),[size,setSize]=useState(30),[revision,setRevision]=useState(0),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
  const [dialog,setDialog]=useState<{item:Item;action:"delist"|"delete"|"edit"}|null>(null),[confirmName,setConfirmName]=useState(""),[price,setPrice]=useState(""),[duration,setDuration]=useState(0);

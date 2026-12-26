@@ -1,3 +1,4 @@
+import type {W04WriteHold,WriteIntent} from "../lib/w04-write-hold";
 import {useRef,useState} from "react";
 import {Address} from "@ton/core";
 import {officialManagementOperations,type OfficialManagementOperation,type OfficialProductApi,type OfficialUploadItem,type OfficialProductKind,type OfficialManagementRow,type OfficialManagementPage} from "../lib/w04OfficialProducts";
@@ -36,7 +37,7 @@ function decimalFromUnits(r:OfficialManagementRow){
  return v.slice(0,-scale)+"."+v.slice(-scale);
 }
 const states:Record<OfficialManagementRow["state"],string>={draft:"草稿",held:"库存保留",listed:"已挂牌",unavailable:"当前不可售",delisted:"已下架"};
-export function OfficialProductUploadPanel({api}:{api:OfficialProductApi}){
+export function OfficialProductUploadPanel({api,writeHold,blocked=false}:{api:OfficialProductApi;writeHold?:W04WriteHold;blocked?:boolean}){
  const {uploadOfficialProducts,readOfficialListings,resolveOfficialProductIdentifiers}=api;
  const [rows,setRows]=useState<Row[]>([blank(1)]),seq=useRef(1);
  const busy=useRef(false),[running,setRunning]=useState(false),[message,setMessage]=useState(""),[result,setResult]=useState<Listing[]>([]);
@@ -44,10 +45,11 @@ export function OfficialProductUploadPanel({api}:{api:OfficialProductApi}){
  const [page,setPage]=useState<OfficialManagementPage|null>(null),[selected,setSelected]=useState<OfficialManagementRow|null>(null);
  const [editDescription,setEditDescription]=useState(""),[editMode,setEditMode]=useState<Row["mode"]>("fixed_gram"),[editAmount,setEditAmount]=useState("");
  const [manageUnknown,setManageUnknown]=useState<string|null>(null);
- const locked=running||hold!==null||manageUnknown!==null;
+ const locked=blocked||running||hold!==null||manageUnknown!==null;
+ const guarded=<T,>(intent:WriteIntent,work:()=>Promise<T>)=>writeHold?writeHold.run(intent,work):work();
  const change=(id:number,next:Partial<Row>)=>setRows(prev=>prev.map(r=>r.id===id?{...r,...next}:r));
  async function submit(saveOnly=false){
-  if(busy.current||hold||manageUnknown)return;
+  if(blocked||busy.current||hold||manageUnknown)return;
   let prepared:Prepared[];
   try{prepared=rows.map(input);if(new Set(prepared.map(x=>x.target.assetKey??x.kind+":"+x.target.identifier)).size!==prepared.length)throw Error("同一商品不能重复上传。");}
   catch(e){setMessage(e instanceof Error?e.message:"请检查商品资料。");return;}
@@ -66,8 +68,11 @@ export function OfficialProductUploadPanel({api}:{api:OfficialProductApi}){
    // Resolution is read-only. Preserve canonical keys before the only write
    // so ambiguous results never cause an automatic upload retry.
    mutationStarted=true;
-   const ack=exactRows(await (saveOnly?api.saveOfficialDrafts(items.map(x=>({...x,expectedVersion:0}))):uploadOfficialProducts(items)),keys);
-   if(ack.some(r=>saveOnly?r.state!=="draft"||r.version!==1:r.state!=="listed"||!r.productId))throw Error("COMMIT_UNKNOWN_HOLD");
+   const ack=await guarded({action:saveOnly?"save_drafts":"upload_products",items:keys.map(assetKey=>({assetKey,expectedVersion:0}))},async()=>{
+    const result=exactRows(await (saveOnly?api.saveOfficialDrafts(items.map(x=>({...x,expectedVersion:0}))):uploadOfficialProducts(items)),keys);
+    if(result.some(r=>saveOnly?r.state!=="draft"||r.version!==1:r.state!=="listed"||!r.productId))throw Error("COMMIT_UNKNOWN_HOLD");
+    return result;
+   });
    setResult(ack);setRows([blank(++seq.current)]);setMessage(saveOnly?`已保存 ${ack.length} 件草稿，未挂牌。`:`已原子挂牌 ${ack.length} 件商品。`);
    setPage(null);setSelected(null);
   }catch(e){
@@ -111,15 +116,17 @@ export function OfficialProductUploadPanel({api}:{api:OfficialProductApi}){
   busy.current=true;setRunning(true);setMessage("");
   try{
    const token={assetKey:row.assetKey,expectedVersion:row.version},price={mode:editMode,amount:editAmount.trim()};
-   const result=operation==="save"?await api.saveOfficialDrafts([{...token,kind:row.kind,metadata:{description:editDescription,price}}]):
-    operation==="publish"?await api.publishOfficialDrafts([token]):
-    operation==="reprice"?await api.changePublishedListing({...token,operation:"reprice",price}):
-    await api.changePublishedListing({...token,operation});
-   const [ack]=exactRows(result,[row.assetKey]);
-   if(ack.version!==row.version+(operation==="publish"?2:1)||
-     ack.state!==(operation==="save"?"draft":operation==="delist"||operation==="renew"&&row.state==="delisted"?"delisted":"listed")||
-     (operation==="publish"&&!ack.productId)||
-     (row.productId!==null&&ack.productId!==row.productId))throw Error("COMMIT_UNKNOWN_HOLD");
+   await guarded({action:operation==="save"?"save_drafts":operation==="publish"?"publish_listing":operation,items:[token]},async()=>{
+    const result=operation==="save"?await api.saveOfficialDrafts([{...token,kind:row.kind,metadata:{description:editDescription,price}}]):
+     operation==="publish"?await api.publishOfficialDrafts([token]):
+     operation==="reprice"?await api.changePublishedListing({...token,operation:"reprice",price}):
+     await api.changePublishedListing({...token,operation});
+    const [ack]=exactRows(result,[row.assetKey]);
+    if(ack.version!==row.version+(operation==="publish"?2:1)||
+      ack.state!==(operation==="save"?"draft":operation==="delist"||operation==="renew"&&row.state==="delisted"?"delisted":"listed")||
+      (operation==="publish"&&!ack.productId)||
+      (row.productId!==null&&ack.productId!==row.productId))throw Error("COMMIT_UNKNOWN_HOLD");
+   });
    setSelected(null);setPage(null);setMessage(operation==="renew"&&row.state==="delisted"?"续期已确认，商品保持下架。请重新读取商品列表。":operation==="relist"?"重新挂牌已确认。请重新读取商品列表。":"操作已确认。请重新读取当前商品列表。");
   }catch(e){
    const code=e instanceof Error?e.message:"";

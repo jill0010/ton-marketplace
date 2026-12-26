@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createOfficialProductHandler,createOfficialProductAdminHandler} from "../../supabase/functions/_shared/w04-official-product-handler.mjs";
+const projectUrl="https://abcdefghijklmnopqrst.supabase.co";
 const key="ton:nft:0:"+"a".repeat(64),other="telegram:chat:-123456";
 const actor="11111111-1111-4111-8111-111111111111",sid="22222222-2222-4222-8222-222222222222";
 const meta={description:"text only",price:{mode:"fixed_gram",amount:"1.000000001"}};
@@ -8,7 +9,7 @@ const uploadItem=(assetKey=key,metadata=meta,kind=assetKey===key?"username":"cha
 const req=(body,method="POST",token="synthetic")=>new Request("https://fixture.invalid",{method,headers:{"content-type":"application/json",authorization:"Bearer "+token},body:method==="POST"?JSON.stringify(body):undefined});
 function fixture({claims={},principal=true,deny=false,error,ack,commit="COMMIT",admin=false,prepareUpload,missing=false,resolved,resolveGiftLink}={}){
   const calls=[],release=[];
-  const auth={getUser:async t=>{assert.equal(t,"synthetic");return {data:{user:{id:actor,is_anonymous:false}}};},getClaims:async()=>({data:{claims:{sub:actor,session_id:sid,role:"authenticated",aal:"aal2",is_anonymous:false,exp:Math.floor(Date.now()/1000)+600,...claims}}})};
+  const auth={getUser:async t=>{assert.equal(t,"synthetic");return {data:{user:{id:actor,is_anonymous:false}}};},getClaims:async()=>({data:{claims:{iss:projectUrl+"/auth/v1",aud:"authenticated",amr:[{method:"totp",timestamp:Math.floor(Date.now()/1000)}],sub:actor,session_id:sid,role:"authenticated",aal:"aal2",is_anonymous:false,exp:Math.floor(Date.now()/1000)+600,...claims}}})};
   const db={async query(sql,params=[]){
     calls.push([sql,params]);
     if(sql.includes("FROM pg_catalog.pg_roles"))return {rows:[{value:principal}]};
@@ -23,7 +24,7 @@ function fixture({claims={},principal=true,deny=false,error,ack,commit="COMMIT",
     if(sql==="COMMIT")return {command:commit};
     return {rows:[]};
   },release(discard){release.push(discard);}};
-  return {run:(admin?createOfficialProductAdminHandler:createOfficialProductHandler)({pool:{connect:async()=>db},auth,prepareUpload,resolveGiftLink,allowedOrigins:["https://admin.fixture.invalid"]}),calls,release};
+  return {run:(admin?createOfficialProductAdminHandler:createOfficialProductHandler)({pool:{connect:async()=>db},auth,projectUrl,prepareUpload,resolveGiftLink,allowedOrigins:["https://admin.fixture.invalid"]}),calls,release};
 }
 const upload=(items=[uploadItem()])=>req({action:"upload_products",items});
 const read=()=>req({action:"read_listings",items:[{assetKey:key}]});
@@ -55,7 +56,7 @@ test("wrong method and oversized body rejected before DB request",async()=>{
   assert.equal((await f.run(oversized)).status,400);assert.equal(f.calls.length,0);
 });
 test("verified identity mismatch, DB principal or native authorization denies",async()=>{
-  for(const opts of [{claims:{sub:sid}},{principal:false},{deny:true}]){
+  for(const opts of [{claims:{iss:projectUrl+"/auth/v1",aud:"authenticated",amr:[{method:"totp",timestamp:Math.floor(Date.now()/1000)}],sub:sid}},{principal:false},{deny:true}]){
     const f=fixture(opts),r=await f.run(upload());
     assert.ok([403,503].includes(r.status));assert.ok(!f.calls.some(([q])=>q.includes(".upload_and_publish_batch")));
     if(f.calls.length)assert.equal(f.calls.at(-1)[0],"ROLLBACK");

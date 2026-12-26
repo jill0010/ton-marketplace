@@ -28,7 +28,7 @@ export function composeOfficialAdmin({projectUrl,publishableKey,pool,allowedOrig
   if(Address.isFriendly(value)&&Address.parseFriendly(value).isTestOnly)return configHold();
   return Address.parse(value).toRawString().toLowerCase();
  }});
- return createOfficialAdminRuntime({pool,auth,allowedOrigins,prepareUpload,preparePublished,resolveGiftLink,enabled:true});
+ return createOfficialAdminRuntime({pool,auth,projectUrl:url.origin,allowedOrigins,prepareUpload,preparePublished,resolveGiftLink,enabled:true});
 }
 // Separate server process/credentials; not reachable from the admin router.
 export function composeOfficialReviewer(pool:NativePool){return createOfficialReviewRepository({pool});}

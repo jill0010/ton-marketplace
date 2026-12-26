@@ -1,3 +1,4 @@
+import {W04_FORMAL_REF,W04_FORMAL_URL,W04_FORMAL_ORIGIN,w04PublicAuthKey} from "./w04-unified-target.mjs";
 // Runtime composition, dependency-injected for isolated tests. No env reads,
 // network connections, service-role credentials or activation at import time.
 const HOLD=()=>Response.json({success:false,error:"W04_NOT_ACTIVATED"},{status:503,headers:{"cache-control":"no-store","x-content-type-options":"nosniff"}});
@@ -47,11 +48,17 @@ export function buildOfficialUploadService({read,Pool,composeAdmin,composeVerifi
   // Disabled by default, and no credential reads or pool creation while off.
   if(read("W04_OFFICIAL_UPLOAD_ENABLED")!=="true")return HOLD;
   try {
+    const ref=read("W04_TARGET_PROJECT_REF"),unified=read("W04_UNIFIED_ADMIN_ENABLED")==="true";
+    if(ref===W04_FORMAL_REF||unified){
+      if(!unified||ref!==W04_FORMAL_REF||read("SUPABASE_URL")!==W04_FORMAL_URL)fail();
+      const origins=JSON.parse(read("W04_ADMIN_ALLOWED_ORIGINS")??"null");
+      if(!Array.isArray(origins)||origins.length!==1||origins[0]!==W04_FORMAL_ORIGIN)fail();
+    }
     const uploadConfig=officialNativeConfig(read,"upload"),proofConfig=officialNativeConfig(read,"proof");
     if(uploadConfig.password===proofConfig.password)fail();
     const projectUrl=read("SUPABASE_URL"),publishableKey=read("W04_AUTH_PUBLISHABLE_KEY");
     const allowedOrigins=JSON.parse(read("W04_ADMIN_ALLOWED_ORIGINS")??"null");
-    if(typeof publishableKey!=="string"||!publishableKey||!Array.isArray(allowedOrigins)||!allowedOrigins.length||allowedOrigins.length>10||
+    if(!w04PublicAuthKey(publishableKey)||!Array.isArray(allowedOrigins)||!allowedOrigins.length||allowedOrigins.length>10||
        allowedOrigins.some(o=>typeof o!=="string"||new URL(o).origin!==o||!o.startsWith("https://")))fail();
     const tonApiKey=read("W04_TON_API_KEY")??"",observerBotToken=read("W04_OBSERVER_BOT_TOKEN"),observerBotId=read("W04_OBSERVER_BOT_ID");
     // Separate native credentials; no reviewer credential is loaded by this service.

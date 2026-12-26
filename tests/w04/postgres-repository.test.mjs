@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createOfficialDraftPostgresRepository,createOfficialDraftsAtomically,persistOfficialDraftEdits} from "../../supabase/functions/_shared/w04-official-draft-postgres.mjs";
+const projectUrl="https://abcdefghijklmnopqrst.supabase.co";
 const actor="11111111-1111-4111-8111-111111111111", sid="22222222-2222-4222-8222-222222222222";
 const identity={kind:"username",nftItemAddress:"0:"+"a".repeat(64)},key="ton:nft:"+identity.nftItemAddress;
 const evidence={identity,verificationRef:"verification",saleRightRef:"sale"};
@@ -8,7 +9,7 @@ const draft={source:"official",state:"draft",identity:{kind:"username",key},veri
 function fixture({existing=false,ack,claims={},commit="COMMIT",errorAt,deny=false,principal=true}={}) {
   const calls=[],releases=[];
   const user={id:actor,is_anonymous:false};
-  const auth={getUser:async token=>{assert.equal(token,"synthetic");return {data:{user}};},getClaims:async()=>({data:{claims:{sub:actor,session_id:sid,aal:"aal2",role:"authenticated",is_anonymous:false,exp:Math.floor(Date.now()/1000)+600,...claims}}})};
+  const auth={getUser:async token=>{assert.equal(token,"synthetic");return {data:{user}};},getClaims:async()=>({data:{claims:{iss:projectUrl+"/auth/v1",aud:"authenticated",amr:[{method:"totp",timestamp:Math.floor(Date.now()/1000)}],sub:actor,session_id:sid,aal:"aal2",role:"authenticated",is_anonymous:false,exp:Math.floor(Date.now()/1000)+600,...claims}}})};
   const db={async query(sql,params=[]){
     calls.push([sql,params]);
     if(errorAt&&sql.includes(errorAt))throw Error("fixture failure");
@@ -20,7 +21,7 @@ function fixture({existing=false,ack,claims={},commit="COMMIT",errorAt,deny=fals
     return {rows:[]};
   },release(discard){releases.push(discard);}};
   const request=new Request("https://fixture.invalid",{headers:{authorization:"Bearer synthetic"}});
-  return {repo:createOfficialDraftPostgresRepository({pool:{connect:async()=>db},auth,request}),calls,releases};
+  return {repo:createOfficialDraftPostgresRepository({pool:{connect:async()=>db},auth,request,projectUrl}),calls,releases};
 }
 test("initial save uses DB evidence and commits only after acknowledgement",async()=>{
   const f=fixture();

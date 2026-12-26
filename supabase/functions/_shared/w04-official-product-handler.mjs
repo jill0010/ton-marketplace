@@ -1,3 +1,4 @@
+import {W04_FORMAL_URL,W04_FORMAL_ORIGIN} from "./w04-unified-target.mjs";
 // Dormant shared HTTP handler factory. No Deno.serve, exposed Supabase RPC,
 // live connection, feature flag, publication, payment or permission activation.
 // The only dependencies are server-configured Auth and dedicated native pool.
@@ -264,12 +265,12 @@ function publicError(e) {
     return reply(409,{ok:false,error:"UPLOAD_OR_INVENTORY_CONFLICT"});
   return reply(503,{ok:false,error:"OPERATION_UNAVAILABLE_HOLD"});
 }
-export function createOfficialProductHandler({pool,auth,prepareUpload,preparePublished,resolveGiftLink}) {
+export function createOfficialProductHandler({pool,auth,projectUrl,prepareUpload,preparePublished,resolveGiftLink}) {
   return async request=>{
     if(request.method!=="POST")return reply(405,{ok:false,error:"METHOD_NOT_ALLOWED"});
     try {
       const {action,items}=normalize(await boundedJson(request));
-      const repository=createOfficialDraftPostgresRepository({pool,auth,request});
+      const repository=createOfficialDraftPostgresRepository({pool,auth,request,projectUrl});
       if(action==="check_access"){
         const result=await repository.withDraftWriteTransaction(async tx=>{
           if(await tx.authorizeOfficialDraftSave()!==true)fail("W04_DRAFT_FORBIDDEN");
@@ -277,7 +278,14 @@ export function createOfficialProductHandler({pool,auth,prepareUpload,preparePub
         });
         return reply(200,{ok:true,items:result});
       }
-      if(action==="resolve_identifiers")return reply(200,{ok:true,items:await resolveIdentifiers(repository,items,resolveGiftLink)});
+      if(action==="resolve_identifiers"){
+        const resolved=await resolveIdentifiers(repository,items,resolveGiftLink);
+        await repository.withDraftWriteTransaction(async tx=>{
+          if(await tx.authorizeOfficialDraftSave()!==true)fail("W04_DRAFT_FORBIDDEN");
+          return true;
+        });
+        return reply(200,{ok:true,items:resolved});
+      }
       if((action==="save_drafts"||action==="publish_listing")&&prepareUpload!==undefined){
         // Do not trigger a provider check for stale/occupied or unauthorized
         // drafts. The final SQL repeats CAS, grant, proof and stock checks.
@@ -342,13 +350,13 @@ export function createOfficialProductHandler({pool,auth,prepareUpload,preparePub
 // Dormant management backend adapter, matching the existing admin success
 // envelope. Mount only on a separately approved route and configured origin.
 // No legacy service_role handler, public catalog or automatic mutation retry.
-export function createOfficialProductAdminHandler({pool,auth,prepareUpload,preparePublished,resolveGiftLink,allowedOrigins=[]}) {
+export function createOfficialProductAdminHandler({pool,auth,projectUrl,prepareUpload,preparePublished,resolveGiftLink,allowedOrigins=[]}) {
   const origins=new Set(allowedOrigins);
   if([...origins].some(o=>typeof o!=="string"||new URL(o).origin!==o||!o.startsWith("https://")))fail("W04_INPUT");
-  const handler=createOfficialProductHandler({pool,auth,prepareUpload,preparePublished,resolveGiftLink});
+  const handler=createOfficialProductHandler({pool,auth,projectUrl,prepareUpload,preparePublished,resolveGiftLink});
   return async request=>{
     const origin=request.headers.get("origin");
-    if(origin!==null&&!origins.has(origin))return reply(403,{success:false,error:"FORBIDDEN"});
+    if((projectUrl===W04_FORMAL_URL&&origin!==W04_FORMAL_ORIGIN)||(origin!==null&&!origins.has(origin)))return reply(403,{success:false,error:"FORBIDDEN"});
     const headers={"cache-control":"no-store","x-content-type-options":"nosniff","vary":"Origin",
       ...(origin?{"access-control-allow-origin":origin}:{})};
     if(request.method==="OPTIONS")return new Response(null,{status:204,headers:{...headers,
