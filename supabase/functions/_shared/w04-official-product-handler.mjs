@@ -270,6 +270,9 @@ export function createOfficialProductHandler({pool,auth,projectUrl,prepareUpload
     if(request.method!=="POST")return reply(405,{ok:false,error:"METHOD_NOT_ALLOWED"});
     try {
       const {action,items}=normalize(await boundedJson(request));
+      // Formal phase one is deliberately a code-pinned two-action allowlist.
+      // No request or deployment setting enables the other actions here.
+      if(projectUrl===W04_FORMAL_URL&&action!=="check_access"&&action!=="list_admin_products")fail("W04_DRAFT_FORBIDDEN");
       const repository=createOfficialDraftPostgresRepository({pool,auth,request,projectUrl});
       if(action==="check_access"){
         const result=await repository.withDraftWriteTransaction(async tx=>{

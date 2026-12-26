@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {w04UnifiedTarget,W04_FORMAL_REF,W04_FORMAL_URL,W04_FORMAL_ORIGIN} from "../../supabase/functions/_shared/w04-unified-target.mjs";
-import {buildOfficialUploadService} from "../../supabase/functions/_shared/w04-official-upload-service.mjs";
+import {buildOfficialUploadService,buildOfficialReadOnlyService} from "../../supabase/functions/_shared/w04-official-upload-service.mjs";
 import {createOfficialProductAdminHandler} from "../../supabase/functions/_shared/w04-official-product-handler.mjs";
 import {createW04UnifiedApi,nativeW04Admission,confirmW04NativeWallet} from "../../src/lib/w04-unified-admin.ts";
 import {createW04WriteHold,W04DefiniteRefusal} from "../../src/lib/w04-write-hold.ts";
@@ -21,7 +21,7 @@ test("formal backend activation and sole origin required before secrets or pool 
 });
 function handler(patch={},opts={}){
  const now=Math.floor(Date.now()/1000),calls=[],claims={sub:actor,session_id:sid,aal:"aal2",role:"authenticated",is_anonymous:false,exp:now+300,iss:W04_FORMAL_URL+"/auth/v1",aud:"authenticated",amr:[{method:"totp",timestamp:now}],...patch};
- const auth={getUser:async()=>({data:{user:{id:actor,is_anonymous:false}}}),getClaims:async()=>({data:{claims}})};
+ const authCalls=[];const auth={getUser:async()=>{authCalls.push("getUser");return {data:{user:{id:actor,is_anonymous:false}}}},getClaims:async()=>{authCalls.push("getClaims");return {data:{claims}}}};
  const pool={connect:async()=>{calls.push("lease");return {query:async(q,p=[])=>{calls.push(q);
   if(q.includes("set_config"))calls.push(JSON.parse(p[0]));
   if(q.includes("FROM pg_catalog.pg_roles"))return {rows:[{value:true}]};
@@ -32,7 +32,7 @@ function handler(patch={},opts={}){
   return {rows:[]};
  },release(){}}}};
  const run=createOfficialProductAdminHandler({pool,auth,projectUrl:W04_FORMAL_URL,allowedOrigins:[W04_FORMAL_ORIGIN]});
- return {calls,run};
+ return {calls,authCalls,run};
 }
 function req(action="check_access",items=[],origin=W04_FORMAL_ORIGIN){
  return new Request(W04_FORMAL_URL+"/functions/v1/w04-official-product-admin",{method:"POST",headers:{authorization:"Bearer synthetic","content-type":"application/json",...(origin===null?{}:{origin})},body:JSON.stringify({action,items})});
@@ -123,4 +123,43 @@ test("parallel tabs serialize; second must refuse when first has unknown result"
  const a=h.run(intent,async()=>{dispatch++;throw Error("unknown")});
  const b=h2.run(intent,async()=>{dispatch++;return true});
  await Promise.allSettled([a,b]);assert.equal(dispatch,1);assert.equal(h2.inspect().blocked,true);
+});
+
+test("formal phase one denies all seven other actions before Auth or database work",async()=>{
+ const metadata={description:"fixture",price:{mode:"fixed_gram",amount:"1"}};
+ const cases=[["upload_products",[{assetKey:key,kind:"username",metadata}]],
+ ["resolve_identifiers",[{kind:"username",identifier:"fixture_name"}]],["read_listings",[{assetKey:key}]],
+ ["save_drafts",[{assetKey:key,kind:"username",expectedVersion:0,metadata}]],["read_drafts",[{assetKey:key}]],
+ ["publish_listing",[{assetKey:key,expectedVersion:1}]],
+ ...["delist","renew","relist","reprice"].map(operation=>["change_published_listing",[{assetKey:key,expectedVersion:4,operation,...(operation==="reprice"?{price:metadata.price}:{})}]])];
+ for(const [action,items] of cases){
+  const f=handler();const r=await f.run(req(action,items));
+  assert.equal(r.status,403,action);assert.deepEqual(await r.json(),{success:false,error:"FORBIDDEN"});
+  assert.deepEqual(f.calls,[]);assert.deepEqual(f.authCalls,[]);
+ }
+ const f=handler();assert.equal((await f.run(req("unknown_action",[]))).status,400);assert.deepEqual(f.authCalls,[]);
+});
+test("formal read-only service defaults closed, rejects incompatible config and never loads proof or write provider",async()=>{
+ const env={W04_OFFICIAL_READONLY_ENABLED:"true",W04_UNIFIED_ADMIN_ENABLED:"true",W04_TARGET_PROJECT_REF:W04_FORMAL_REF,
+ SUPABASE_URL:W04_FORMAL_URL,W04_ADMIN_ALLOWED_ORIGINS:JSON.stringify([W04_FORMAL_ORIGIN]),W04_AUTH_PUBLISHABLE_KEY:"sb_publishable_fixture",
+ W04_DB_HOST:"db."+W04_FORMAL_REF+".supabase.co",W04_DB_PORT:"5432",W04_DB_CA_PEM:"-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----",W04_UPLOAD_DB_PASSWORD:"synthetic"};
+ for(const patch of [{W04_OFFICIAL_READONLY_ENABLED:undefined},{W04_OFFICIAL_UPLOAD_ENABLED:"true"},{W04_UNIFIED_ADMIN_ENABLED:undefined},{W04_TARGET_PROJECT_REF:"abcdefghijklmnopqrst"},
+ {SUPABASE_URL:"https://else.invalid"},{W04_ADMIN_ALLOWED_ORIGINS:'["https://else.invalid"]'},{W04_AUTH_PUBLISHABLE_KEY:"sb_secret_fixture"}]){
+  const reads=[];const run=buildOfficialReadOnlyService({read:k=>{reads.push(k);return {...env,...patch}[k]},Pool:class{constructor(){assert.fail("pool")}},composeAdmin:()=>assert.fail("compose")});
+  assert.equal((await run()).status,503);assert.equal(reads.some(k=>k.includes("PASSWORD")),false);
+ }
+ const reads=[],configs=[];class Pool{constructor(c){configs.push(c)}on(){}}
+ const f=handler();const run=buildOfficialReadOnlyService({read:k=>{reads.push(k);return env[k]},Pool,composeAdmin:o=>{
+   assert.equal(o.projectUrl,W04_FORMAL_URL);assert.deepEqual(o.allowedOrigins,[W04_FORMAL_ORIGIN]);
+   assert.equal(Object.hasOwn(o,"prepareUpload")||Object.hasOwn(o,"preparePublished"),false);return f.run;
+ }});
+ assert.equal(configs.length,1);assert.equal(configs[0].user,"w04_official_draft_backend");
+ assert.equal(reads.some(k=>k.includes("PROOF")||k.includes("OBSERVER")||k.includes("TON_API")),false);
+ assert.equal((await run(req())).status,200);
+ assert.equal((await run(req("list_admin_products",[{afterKey:null,pageSize:25}]))).status,200);
+});
+test("formal client limits phase one before network dispatch",async()=>{
+ const f=clientFixture(),api=createW04UnifiedApi(f.d);
+ for(const fn of [()=>api.readOfficialDrafts([key]),()=>api.readOfficialListings([key]),()=>api.resolveOfficialProductIdentifiers([{kind:"username",identifier:"fixture_name"}]),()=>api.uploadOfficialProducts([]),()=>api.saveOfficialDrafts([]),()=>api.publishOfficialDrafts([]),()=>api.changePublishedListing({assetKey:key,expectedVersion:1,operation:"delist"})])await assert.rejects(fn,/FORBIDDEN/);
+ assert.deepEqual(f.calls,[]);
 });
