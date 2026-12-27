@@ -1,4 +1,4 @@
-import {useV4DisplayRate,productAnchor,displayProductPrice} from "../hooks/useV4DisplayRate";
+import {useV4DisplayRate,useV4PriceExpiry,productAnchor,displayProductPrice} from "../hooks/useV4DisplayRate";
 import type {MarketFact} from "../lib/market-filters"
 import {retryGiftPoster,type GiftView} from "../lib/gift-view"
 import {usernameCopy} from "../lib/username-copy"
@@ -23,6 +23,7 @@ export function ProductCard({ product, end, mobileGift, gift, state, compact = f
   const { language, t } = useLanguage()
   const [imageFailed, setImageFailed] = useState(false)
   const [failedGift,setFailedGift]=useState<string>()
+  useV4PriceExpiry([product])
   const anchor=productAnchor(product),rate=useV4DisplayRate(anchor!==null),price=displayProductPrice(product,rate);
   const showImage = Boolean(product.imageUrl) && !imageFailed
   const typeLabel = product.type==="number"?t("Collectible Numbers","收藏号码"):product.type==="username"?t("Collectible Usernames","收藏用户名"):t("Collectible Gifts","收藏礼物")
@@ -48,7 +49,7 @@ export function ProductCard({ product, end, mobileGift, gift, state, compact = f
     const sourceKey=JSON.stringify([product.id,image,gift?.poster])
     const date=sold&&validEnd(gift?.soldAt)?new Date(gift.soldAt*1000).toISOString():null
     return <Link to={productLink(product)} className="gift-tile" data-status={sold?"sold":unavailable?"unavailable":auction?"auction":"sale"}
-      aria-label={[giftTitle,price===null?t("Rate unavailable","汇率暂不可用"):price+" GRAM",giftState].join(" · ")}>
+      aria-label={[giftTitle,price===null?("readVersion" in product?t("Rate unavailable","汇率暂不可用"):t("Price unavailable","价格暂不可用")):price+" GRAM",giftState].join(" · ")}>
       <div className="gift-square">
         {image&&failedGift!==sourceKey?<img key={sourceKey} src={image} loading="lazy" decoding="async" alt=""
           onError={e=>{if(!retryGiftPoster(e.currentTarget,gift?.poster))setFailedGift(sourceKey)}}/>:
@@ -62,7 +63,7 @@ export function ProductCard({ product, end, mobileGift, gift, state, compact = f
       </>}
       <div className="gift-foot">
         <span dir="ltr" className="gift-price"><GramTokenMark className="h-3 w-3"/>
-          {price===null?t("Rate unavailable","汇率暂不可用"):<span>{price}<span className="sr-only"> GRAM</span></span>}
+          {price===null?("readVersion" in product?t("Rate unavailable","汇率暂不可用"):t("Price unavailable","价格暂不可用")):<span>{price}<span className="sr-only"> GRAM</span></span>}
         </span>
         <span className="gift-state">{giftState}</span>
       </div>
@@ -78,7 +79,7 @@ export function ProductCard({ product, end, mobileGift, gift, state, compact = f
         <h2 className={compact ? "truncate text-base font-semibold text-white" : "mt-1 truncate text-lg font-medium text-white"}>{product.type === "number" ? formatTelegramNumber(product.title) : name}</h2>
         <p className={compact ? "mt-1 line-clamp-1 text-xs text-zinc-400" : "mt-1 line-clamp-2 text-sm text-zinc-400"}>{product.subtitle || ("deliveryMode" in product && product.deliveryMode === "manual" ? t("Manual delivery by seller", "管理员人工交付") : "")}</p>
         <div className="mt-3 flex items-center justify-between gap-2">
-          <p className={`flex items-center gap-2 ${compact ? "text-sm" : "text-lg"} font-semibold text-emerald-300`}><GramTokenMark className="h-5 w-5" /><span>{price===null?t("Rate unavailable","汇率暂不可用"):price+" GRAM"}</span></p>
+          <p className={`flex items-center gap-2 ${compact ? "text-sm" : "text-lg"} font-semibold text-emerald-300`}><GramTokenMark className="h-5 w-5" /><span>{price===null?("readVersion" in product?t("Rate unavailable","汇率暂不可用"):t("Price unavailable","价格暂不可用")):price+" GRAM"}</span></p>
           <span className="shrink-0 rounded-xl px-4 py-2 text-sm font-extrabold tracking-wide transition active:scale-[0.98] bg-sky-500 text-white shadow-lg shadow-sky-950/20 hover:bg-sky-400">
             {t("Details","详情")}
           </span>

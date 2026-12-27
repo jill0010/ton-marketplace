@@ -7,7 +7,7 @@ import {displayNano} from "../lib/username-view"
 import {clockFor} from "../lib/market-clock"
 import {MarketCountdown,MarketTime,useListingEnds,useMarketClock} from "../components/MarketCountdown"
 import {OfficialHero} from "../components/AdsDisplay";
-import {useV4DisplayRate,productAnchor,displayProductPrice} from "../hooks/useV4DisplayRate";
+import {useV4DisplayRate,useV4PriceExpiry,productAnchor,displayProductPrice} from "../hooks/useV4DisplayRate";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 import { ProductCard } from "../components/ProductCard"
@@ -75,6 +75,7 @@ function HomeViewPage({market:source,gifts,snapshot}:HomeProps & {snapshot?:Proj
   const [initialCatalog] = useState(()=>snapshot?.products??getCachedListedProducts())
   const [legacy, setProducts] = useState<CardProduct[]>(initialCatalog ?? [])
   const products=snapshot?.products??legacy
+  const priceExpiryRevision=useV4PriceExpiry(products)
   const rate=useV4DisplayRate(products.some(p=>productAnchor(p)!==null));
   const [loading, setLoading] = useState(initialCatalog === null)
   const [refreshing, setRefreshing] = useState(!snapshot)
@@ -300,7 +301,12 @@ function HomeViewPage({market:source,gifts,snapshot}:HomeProps & {snapshot?:Proj
       return [product.title, product.subtitle, product.id]
         .some((field) => field.toLowerCase().includes(query))
     })
-    if(market&&selectedType)return filterMarket(result,p=>p.id,market,selectedType,filters)
+    if(market&&selectedType){
+      if(snapshot)return filterMarket(result,p=>p.id,market,selectedType,filters)
+      const priced=new Map(result.filter(p=>!("readVersion" in p)).map(p=>[p.id,displayNano(displayProductPrice(p,rate))]))
+      const ordered=market.ordered.map(f=>f.category===selectedType&&f.status==="sale"&&priced.has(f.key)?{...f,price:priced.get(f.key)??null}:f)
+      return filterMarket(result,p=>p.id,{...market,ordered},selectedType,filters)
+    }
     // Preserve provider order when no explicit sort was chosen. Do not
     // synthesize an auction, deadline or recommendation from listing dates.
     if(!selectedType)return result
@@ -311,7 +317,7 @@ function HomeViewPage({market:source,gifts,snapshot}:HomeProps & {snapshot?:Proj
       listedAt:Date.parse(product.createdAt)/1000
     }))
     return filterMarket(result,p=>p.id,{ordered,now:clockFor().read()},selectedType,filters)
-  }, [products,searchQuery,selectedType,selectedGiftSeries,rate,market,filters])
+  }, [products,searchQuery,selectedType,selectedGiftSeries,rate,market,filters,priceExpiryRevision,snapshot])
 
   function selectCategory(type: HomeCategory) {
     // Revalidate an older snapshot silently on return, never evict a valid count.
@@ -552,9 +558,9 @@ function HomeViewPage({market:source,gifts,snapshot}:HomeProps & {snapshot?:Proj
                               <td className="px-5 py-3">
                                 <div className="flex items-center gap-1.5 font-bold tabular-nums text-white">
                                   <GramTokenMark className="h-4 w-4" />
-                                  <span dir="ltr">{price===null?t("Rate unavailable","汇率暂不可用"):price+" GRAM"}</span>
+                                  <span dir="ltr">{price===null?("readVersion" in product?t("Rate unavailable","汇率暂不可用"):t("Price unavailable","价格暂不可用")):price+" GRAM"}</span>
                                 </div>
-                                <p className="mt-0.5 text-xs text-[#9aabba]">{t("Sale price", "出售价格")}</p>
+                                <p className="mt-0.5 text-xs text-[#9aabba]">{price!==null||"readVersion" in product?t("Sale price", "出售价格"):null}</p>
                               </td>
                               <td className="px-5 py-3" data-routine={!sold&&!unavailable&&!auction||undefined}>
                                 <span className="text-sm font-semibold text-[#20e68a]">

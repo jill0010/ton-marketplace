@@ -1,7 +1,7 @@
 import {DetailEntry,type StorefrontRead} from "../components/StorefrontRead"
 import {BackArrow} from "../components/BackArrow"
 import {AssetWatchLink} from "../components/AssetWatchLink"
-import {useV4DisplayRate,productAnchor,displayProductPrice} from "../hooks/useV4DisplayRate";
+import {useV4DisplayRate,useV4PriceExpiry,productAnchor,productPriceKind,displayProductPrice} from "../hooks/useV4DisplayRate";
 import {V4NegotiationBuyer} from "../components/V4NegotiationBuyer"
 import {V4NegotiationSeller} from "../components/V4NegotiationSeller"
 import { useEffect, useRef, useState } from "react"
@@ -143,6 +143,7 @@ function LegacyProduct({resolvedId}:{resolvedId?:string}) {
   const id=resolvedId??routeId
   const navigate = useNavigate()
   const [product, setProduct] = useState<Product | null>(null)
+  useV4PriceExpiry([product])
   const anchor=productAnchor(product),displayRate=useV4DisplayRate(anchor!==null),displayPrice=product?displayProductPrice(product,displayRate):null
   const isSeller = (()=>{try{return Boolean(product?.sellerWalletRaw && walletAddress && tonConnectUI.wallet?.account.chain==="-239" && Address.parse(product.sellerWalletRaw).equals(Address.parse(walletAddress)))}catch{return false}})()
   const giftDetails = useGiftPublicDetails(product?.type === "gift" && product.id === id ? product.id : null)
@@ -336,7 +337,7 @@ function LegacyProduct({resolvedId}:{resolvedId?:string}) {
     product?.productMetadata?.v3_mainnet_product_id, v3MainnetReleaseRefresh, isV4Listing])
 
   async function startManualCheckout() {
-    if (!product || product.status !== "listed" || checkoutBusy || checkout) return
+    if (!product || displayPrice===null || product.status !== "listed" || checkoutBusy || checkout) return
     if (!walletAddress) {
       setCheckoutMessage("请先连接 TON 主网钱包。")
       await tonConnectUI.openModal()
@@ -578,7 +579,7 @@ function LegacyProduct({resolvedId}:{resolvedId?:string}) {
 
   async function checkV3TestnetPurchasePrerequisites(submitTestnetPurchase = false) {
     if (v3PreflightBusy || v3PurchaseBusyRef.current || !product) return
-    if (submitTestnetPurchase && !v3TestnetCheckoutEnabled) {
+    if (submitTestnetPurchase && (!v3TestnetCheckoutEnabled||displayPrice===null)) {
       setV3PreflightMessage("V3 交易提交只对测试网预览环境开放，主网购买保持禁用。")
       return
     }
@@ -1050,7 +1051,7 @@ function LegacyProduct({resolvedId}:{resolvedId?:string}) {
   }
 
   async function submitV4MainnetPurchase() {
-    if(!isV4Listing||!product||product.status!=="listed"||isSeller||v3PurchaseBusyRef.current)return
+    if(displayPrice===null||!isV4Listing||!product||product.status!=="listed"||isSeller||v3PurchaseBusyRef.current)return
     // Current server responses explicitly keep checkout_enabled=false.
     // The complete wallet path is staged but cannot open until the production
     // settlement service is ready and the server changes that authorization.
@@ -1139,7 +1140,7 @@ function LegacyProduct({resolvedId}:{resolvedId?:string}) {
   }
 
   async function submitV3MainnetPurchase() {
-    if (isV4Listing) return
+    if (isV4Listing||displayPrice===null) return
     // The server release gate is checked again at click-time and immediately
     // before wallet submission. Cached previews do not authorize payment.
     if (!v3MainnetCheckoutEnabled || !v3MainnetReleaseRef.current) {
@@ -1847,7 +1848,7 @@ function LegacyProduct({resolvedId}:{resolvedId?:string}) {
       ) : product.deliveryMode === "manual" ? (
         <section className="space-y-3">
           {product.status === "listed" && !checkout && (
-            <button type="button" onClick={() => void startManualCheckout()} disabled={checkoutBusy} className="ud-primary w-full">
+            <button type="button" onClick={() => void startManualCheckout()} disabled={checkoutBusy||displayPrice===null} className="ud-primary w-full">
               {checkoutBusy ? t("Creating order…","正在创建订单…") : buyLabel}
             </button>
           )}
@@ -1876,10 +1877,10 @@ function LegacyProduct({resolvedId}:{resolvedId?:string}) {
             </button>
           ) : (
             <>
-              <button type="button" onClick={()=>void submitV3MainnetPurchase()} disabled={!v3MainnetCheckoutEnabled||v3MainnetQuoteBusy||v3MainnetOrderWatching} className="ud-primary w-full">
+              <button type="button" onClick={()=>void submitV3MainnetPurchase()} disabled={displayPrice===null||!v3MainnetCheckoutEnabled||v3MainnetQuoteBusy||v3MainnetOrderWatching} className="ud-primary w-full">
                 {v3MainnetOrderWatching?t("Purchase pending…","购买处理中…"):v3MainnetQuoteBusy?t("Preparing purchase…","正在准备购买…"):buyLabel}
               </button>
-              {v3MainnetCheckoutEnabled && <p className="text-xs text-zinc-400">{t("Total with 0.2 GRAM reserve","含 0.2 GRAM 预留金的总额")}: {formatMainnetTon((toNano(product.priceTonExact)+200000000n).toString())} GRAM</p>}
+              {displayPrice!==null && v3MainnetCheckoutEnabled && <p className="text-xs text-zinc-400">{t("Total with 0.2 GRAM reserve","含 0.2 GRAM 预留金的总额")}: {formatMainnetTon((toNano(product.priceTonExact)+200000000n).toString())} GRAM</p>}
               {!v3MainnetCheckoutEnabled&&<p role="status" className="text-xs text-zinc-400">{v3MainnetReleaseStatus==="checking"?t("Checking availability…","正在检查购买状态…"):t("Purchase currently unavailable.","暂不可购买。")}</p>}
             </>
           ))}
@@ -1945,7 +1946,7 @@ function LegacyProduct({resolvedId}:{resolvedId?:string}) {
                         {v3PreflightMessage && <p role="status" className="break-all rounded-xl bg-white/[0.05] p-3 text-xs leading-5 text-zinc-300">{v3PreflightMessage}</p>}
                         {v3TestnetCheckoutEnabled && (
                           <button type="button" onClick={() => void checkV3TestnetPurchasePrerequisites(true)}
-                            disabled={v3PreflightBusy || v3OrderBusy}
+                            disabled={displayPrice===null||v3PreflightBusy || v3OrderBusy}
                             className="w-full rounded-full border border-amber-400/60 bg-amber-500/15 px-4 py-3 text-sm font-semibold text-amber-100 hover:bg-amber-500/25 disabled:opacity-50">
                             {v3PreflightBusy ? "正在重新验证测试网购买条件…" : "使用测试网 TON 购买（需钱包确认）"}
                           </button>
@@ -1965,7 +1966,7 @@ function LegacyProduct({resolvedId}:{resolvedId?:string}) {
       <OffchainMarketFrame variant="collectible" mobile={phone} goBack={goBack} backText={copy("back")}
         title={title} status={<span className="ud-tag" data-state={status}>{copy(status)}</span>}
         subscribe={product.nftItemAddress&&<AssetWatchLink id={product.id} source="product"/>}
-        price={<SalePanel amount={amount} fixed={anchor===null} last={status!=="sale"}/>}
+        price={<SalePanel amount={amount} fixed={displayPrice===null||productPriceKind(product)===null?null:anchor===null} last={status!=="sale"}/>}
         giftMedia={isGift&&<div className="ud-art">
           <GiftDetailMedia key={product.id+":"+giftAnimation} imageUrl={product.imageUrl} animationUrl={giftAnimation??undefined}
             title={title} replayLabel={copy("replay")} missingLabel={copy("missing")}/>
@@ -1982,7 +1983,7 @@ function LegacyProduct({resolvedId}:{resolvedId?:string}) {
         actions={actions}
         auxiliary={<>
           {isV4Listing&&!isSeller&&product.listingMode!=="auction"&&<div className="ud-aux">
-            <V4NegotiationBuyer key={product.id+":"+walletAddress} productId={product.id} listed={product.status==="listed"} t={t}/>
+            <V4NegotiationBuyer key={product.id+":"+walletAddress} productId={product.id} listed={product.status==="listed"} allowNewPayment={false} t={t}/>
           </div>}
           {telegramUrl&&isGift&&<a className="ud-link block text-center" href={telegramUrl} target="_blank" rel="noreferrer">{t("View original Telegram gift page","查看 Telegram 原始礼物页面")}</a>}
           {animatedUrl&&!giftAnimation&&<video src={animatedUrl} controls playsInline preload="metadata" className="mx-auto max-h-64 max-w-full"/>}
