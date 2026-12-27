@@ -114,7 +114,7 @@ test("S09 sold V3 listings retain order details but cannot be purchased again",(
  assert.match(page,/product\.status==="listed" && \(isSeller \?/);
  assert.match(page,/Sold — new purchases are closed/);
  assert.match(page,/if \(v3MainnetQuoteBusy \|\| !product \|\| product\.status !== "listed"\) return/);
- assert.match(page,/onClick=\{\(\)=>void submitV3MainnetPurchase\(\)\} disabled=\{!v3MainnetCheckoutEnabled\|\|v3MainnetQuoteBusy\|\|v3MainnetOrderWatching\}/);
+ assert.match(page,/onClick=\{\(\)=>void submitV3MainnetPurchase\(\)\} disabled=\{displayPrice===null\|\|!v3MainnetCheckoutEnabled\|\|v3MainnetQuoteBusy\|\|v3MainnetOrderWatching\}/);
  assert.match(page,/if \(product\.status === "sold" && !isSeller\) void v3MainnetRefresh\.current\(\)/);
  assert.match(page,/\{!isSeller && v3MainnetOrderPhase && \(/);
  assert.match(page,/setV3MainnetOrderPhase\(fullyFinalized \? "completed"/);
@@ -374,7 +374,9 @@ test("NFT custody publication observes chain without waiting for a wallet bridge
 test("V4 catalog listings never enter V3 or manual checkout and quote cannot authorize payment",()=>{
  const page=readFileSync(new URL("../src/pages/ProductPage.tsx",import.meta.url),"utf8");
  const state=readFileSync(new URL("../supabase/functions/marketplace-v2-state/index.ts",import.meta.url),"utf8");
- assert.match(page,/async function submitV3MainnetPurchase\(\) \{\s*if \(isV4Listing\) return/);
+ assert.match(page,/async function submitV3MainnetPurchase\(\) \{\s*if \(isV4Listing\|\|displayPrice===null\) return/);
+ assert.match(page,/async function submitV4MainnetPurchase\(\) \{\s*if\(displayPrice===null\|\|!isV4Listing\|\|!product\|\|product\.status!=="listed"\|\|isSeller\|\|v3PurchaseBusyRef\.current\)return/);
+ assert.match(page,/async function startManualCheckout\(\) \{\s*if \(!product \|\| displayPrice===null \|\| product\.status !== "listed" \|\| checkoutBusy \|\| checkout\) return/);
  assert.match(page,/\{isV4Listing \? \(/);
  assert.match(page,/if \(isV4Listing\) return null/);
  const quote=state.slice(state.indexOf('if(body.action==="v4-checkout-quote")'),state.indexOf('if(body.action==="v4-listing-prepare")'));
