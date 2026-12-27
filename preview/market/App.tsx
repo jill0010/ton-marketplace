@@ -1,3 +1,4 @@
+import "../../src/polyfills/buffer"
 import {useState,useEffect,useLayoutEffect} from "react"
 import {createRoot} from "react-dom/client"
 import {Link,MemoryRouter,Route,Routes,useLocation,useParams,useNavigate,Navigate} from "react-router-dom"

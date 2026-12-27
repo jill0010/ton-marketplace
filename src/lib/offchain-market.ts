@@ -57,5 +57,5 @@ export async function offchainDetail(chatId?:string,manualUsername?:string):Prom
  if(!chatId||!/^-[1-9][0-9]{0,19}$/.test(chatId))return {available:true,listing:null,purchaseIntentsEnabled:false};
  const result=await channelCatalog(chatId);
  const item=result.available?result.items.find(row=>row.chat_id===chatId):undefined;
- return {available:result.available,listing:item?{...item,source:"customer",ownership_verified:item.ownership_verified===true}:null,purchaseIntentsEnabled:result.available&&result.purchaseIntentsEnabled};
+ return {available:result.available,listing:item?{...item,source:"customer",ownership_verified:item.ownership_verified===true}:null,purchaseIntentsEnabled:false};
 }

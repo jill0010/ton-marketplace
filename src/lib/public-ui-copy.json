@@ -269,6 +269,16 @@
     "fr": "Taux indisponible",
     "es": "Tipo de cambio no disponible"
   },
+  "Price unavailable": {
+    "en": "Price unavailable",
+    "ru": "Цена недоступна",
+    "zh": "价格暂不可用",
+    "zh-TW": "價格暫不可用",
+    "ar": "السعر غير متاح",
+    "es": "Precio no disponible",
+    "fr": "Prix indisponible",
+    "ja": "価格を取得できません"
+  },
   "Sale price": {
     "en": "Sale price",
     "zh": "出售价格",

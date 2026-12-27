@@ -102,13 +102,13 @@ export function NameFields({number=false,handle}:{number?:boolean;handle:string}
         </>
 }
 
-export function SalePanel({amount,fixed,last=false,reference}:{amount:bigint|null;fixed:boolean;last?:boolean;reference?:React.ReactNode}){
+export function SalePanel({amount,fixed,last=false,reference}:{amount:bigint|null;fixed:boolean|null;last?:boolean;reference?:React.ReactNode}){
   const {language,t:label}=useLanguage()
   const t=usernameCopy(language)
   return <>
-    <h2>{t(last?"lastListing":"salePrice")}</h2>
-    <div className="ud-sale">{amount===null?label("Rate unavailable","汇率暂不可用"):<Price amount={amount} unit/>}{reference}</div>
-    {!last&&<p>{t(fixed?"fixed":"live")}</p>}
+    <h2>{t(fixed===null?"price":last?"lastListing":"salePrice")}</h2>
+    <div className="ud-sale">{amount===null?(fixed===null?label("Price unavailable","价格暂不可用"):label("Rate unavailable","汇率暂不可用")):<Price amount={amount} unit/>}{reference}</div>
+    {!last&&fixed!==null&&<p>{t(fixed?"fixed":"live")}</p>}
   </>
 }
 

@@ -63,7 +63,7 @@ const checks = [
   },
   {
     name: "escrow checkout remains visibly disabled",
-    pass: /disabled=\{!v3MainnetCheckoutEnabled\|\|v3MainnetQuoteBusy\|\|v3MainnetOrderWatching\}/.test(productPage) &&
+    pass: /disabled=\{displayPrice===null\|\|!v3MainnetCheckoutEnabled\|\|v3MainnetQuoteBusy\|\|v3MainnetOrderWatching\}/.test(productPage) &&
       /Purchase currently unavailable\./.test(productPage),
   },
   {

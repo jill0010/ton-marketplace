@@ -3,6 +3,7 @@ import {Link,useNavigate} from "react-router-dom"
 import {useLanguage} from "../../src/lib/useLanguage"
 import {WalletNavigation} from "../../src/components/WalletNavigation"
 import {catalogView,gram,type Catalog,type OrderSummary} from "../../src/lib/unified-storefront"
+import type {CardProduct} from "../../src/lib/storefront-reader"
 import {TelegramConnectIcon,telegramConnect,tonConnect} from "../../src/components/FragmentConnectStyle"
 
 declare const SNAPSHOT:{catalog:Catalog & {now:number};orders:OrderSummary[]
@@ -39,13 +40,13 @@ export const market:import("../../src/lib/market-filters").MarketSnapshot={
       status:row.state==="listed"?"sale":"display"}
   })
 }
-// Only the HomePage display fields are projected. Never invent a payment route.
-const products=views.flatMap(({row,nano,anchor})=>{
-  if(nano===null||row.state!=="listed"||!["phone_number","username","gift"].includes(row.kind))return []
+// Project only the versioned, validated synthetic catalog display fields.
+// No legacy-price fallback, invented live sale terms or payment route.
+const products:CardProduct[]=views.flatMap(({row,nano})=>{
+  if(nano===null||row.state!=="listed"||(row.kind!=="phone_number"&&row.kind!=="username"&&row.kind!=="gift"))return []
   return [{id:row.productId,title:row.title,type:row.kind==="phone_number"?"number":row.kind,
-    subtitle:row.description,priceTonExact:gram(nano),createdAt:new Date(row.listedAt*1000).toISOString(),
-    status:"listed",listingMode:"sale",currency:"GRAM",imageUrl:null,
-    productMetadata:anchor?{chain_version:"v4-mainnet",v4_anchor_micros:row.priceUnits}:{}}]
+    subtitle:row.description,readVersion:row.version,readGram:gram(nano),createdAt:new Date(row.listedAt*1000).toISOString(),
+    status:"listed",listingMode:"sale",imageUrl:null}]
 })
 export const getCachedListedProducts=()=>products
 export const getListedProducts=async()=>products
