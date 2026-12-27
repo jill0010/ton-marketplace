@@ -1,3 +1,4 @@
+import {BackArrow} from "../components/BackArrow"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { useTonAddress } from "@tonconnect/ui-react"
@@ -49,7 +50,7 @@ function formatDate(value: string | null, language: string) {
   if (!value) return "—"
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return "—"
-  return new Intl.DateTimeFormat(language === "zh" ? "zh-CN" : "en", {
+  return new Intl.DateTimeFormat(language === "zh" ? "zh-CN" : language, {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(date)
@@ -285,7 +286,7 @@ export function PremiumHistoryPage() {
                     <p className="mt-1 text-sm text-zinc-400">{t("Recipient", "收件人")}：@{order.recipient_username}</p>
                   </div>
                   <span className={`rounded-full px-3 py-1 text-xs font-medium ${completed ? "bg-emerald-400/10 text-emerald-300" : detected ? "bg-amber-400/10 text-amber-300" : "bg-white/10 text-zinc-300"}`}>
-                    {language === "zh" ? statusZh : statusEn}
+                    {t(statusEn,statusZh)}
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-3 border-t border-white/10 pt-3 sm:grid-cols-3">
@@ -328,7 +329,7 @@ export function PremiumHistoryPage() {
 
       {hasAbandoned&&<div className="text-center"><button type="button" onClick={()=>setShowAbandoned(v=>!v)} className="text-xs text-zinc-500 hover:text-zinc-300">{showAbandoned?t("Hide cancelled checkouts","隐藏废弃付款单"):t("View cancelled or expired checkouts","查看已取消或过期付款单")}</button></div>}
       <div className="text-center">
-        <Link to="/premium" className="text-sm text-sky-300 hover:underline">← {t("Back to Premium", "返回会员购买")}</Link>
+        <Link to="/premium" className="text-sm text-sky-300 hover:underline"><BackArrow/> {t("Back to Premium", "返回会员购买")}</Link>
       </div>
       </>
       )}

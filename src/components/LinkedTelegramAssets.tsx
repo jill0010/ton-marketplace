@@ -1,33 +1,34 @@
-import {useEffect,useRef,useState} from "react";
-import {call,failureCode,type LinkedWalletAssets,type LinkedTelegramAccount} from "../lib/telegram-login";
+import {useLayoutEffect,useRef,useState} from "react";
+import {callTelegramPage,failureCode,type LinkedWalletAssets,type LinkedTelegramAccount} from "../lib/telegram-login";
 import {nanoPriceInput} from "../lib/offchain-asset-selection";
 import {useLanguage} from "../lib/useLanguage";
 
-export function LinkedTelegramAssets({wallet,telegramId,version}:{wallet:string;telegramId:string;version:number}){
+export function LinkedTelegramAssets({wallet,telegramId,version,scopeKey,isScopeCurrent}:{wallet:string;telegramId:string;version:number;scopeKey:string;isScopeCurrent:(key:string)=>boolean}){
  const {t}=useLanguage();
  const [snapshot,setSnapshot]=useState<LinkedWalletAssets|null>(null),[status,setStatus]=useState<"loading"|"ready"|"disabled"|"error">("loading"),[error,setError]=useState(""),[filter,setFilter]=useState("all"),[busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0);
  const generation=useRef(0),lock=useRef(false);
  const valid=(s:LinkedWalletAssets|undefined):s is LinkedWalletAssets=>!!s&&s.wallet===wallet&&s.current_telegram_id===telegramId&&Array.isArray(s.accounts)&&Array.isArray(s.assets);
- useEffect(()=>{
-  const request=++generation.current;setStatus("loading");setSnapshot(null);setError("");setFilter("all");
-  void call({action:"my-offchain-wallet-assets",wallet,telegram_id:telegramId},true).then(r=>{
-   if(request!==generation.current)return;
+ useLayoutEffect(()=>{
+  const request=++generation.current;lock.current=false;setBusy(false);setStatus("loading");setSnapshot(null);setError("");setFilter("all");
+  const live=()=>request===generation.current&&isScopeCurrent(scopeKey);
+  void callTelegramPage({action:"my-offchain-wallet-assets",wallet,telegram_id:telegramId},scopeKey,live).then(({value:r})=>{
+   if(!live())return;
    if(!r.available){setStatus("disabled");return;}
    if(!valid(r.wallet_assets))throw Error("Mismatched snapshot");
    setSnapshot(r.wallet_assets);setStatus("ready");
-  }).catch(e=>{if(request===generation.current){setStatus("error");setError(failureCode(e));}});
+  }).catch(e=>{if(live()){setStatus("error");setError(failureCode(e));}});
   return()=>{++generation.current};
- },[wallet,telegramId,version,refresh]);
+ },[wallet,telegramId,version,refresh,scopeKey,isScopeCurrent]);
  async function link(){
-  if(lock.current||busy||status!=="ready")return;lock.current=true;setBusy(true);setError("");
-  const request=++generation.current;
+  if(lock.current||busy||status!=="ready"||!isScopeCurrent(scopeKey))return;lock.current=true;setBusy(true);setError("");
+  const request=++generation.current,live=()=>request===generation.current&&isScopeCurrent(scopeKey);
   try{
-   const r=await call({action:"link-offchain-account",wallet,telegram_id:telegramId},true);
-   if(request!==generation.current)return;
+   const {value:r}=await callTelegramPage({action:"link-offchain-account",wallet,telegram_id:telegramId},scopeKey,live);
+   if(!live())return;
    if(!r.available||!valid(r.wallet_assets))throw Error("Mismatched snapshot");
    setSnapshot(r.wallet_assets);setFilter("all");
-  }catch(e){if(request===generation.current)setError(failureCode(e))}
-  finally{lock.current=false;setBusy(false)}
+  }catch(e){if(live()){setSnapshot(null);setStatus("error");setError(failureCode(e))}}
+  finally{if(request===generation.current){lock.current=false;setBusy(false)}}
  }
  if(status==="disabled")return null;
  const label=(a:LinkedTelegramAccount)=>a.username?"@"+a.username:a.display_name?.trim()||a.telegram_id;

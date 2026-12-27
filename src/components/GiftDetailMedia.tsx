@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react"
 import type { AnimationItem } from "lottie-web"
-import type { Product } from "../types/product"
+import {retryGiftPoster,type GiftProduct} from "../lib/gift-view"
 
 const CDN = "https://nft.fragment.com/gift/"
 const SLUG = /^[a-z][a-z0-9_-]{0,100}-[0-9]{1,12}$/i
 
 // Existing manual listings have telegram_url; escrow listings often have
 // a Fragment image URL or the canonical on-chain gift title instead.
-export function giftAnimationUrl(product: Product): string | null {
+export function giftAnimationUrl(product: GiftProduct): string | null {
   if (product.type !== "gift") return null
   const metadata = product.productMetadata ?? {}
   for (const candidate of [metadata.telegram_url, metadata.animated_url, product.imageUrl]) {
@@ -48,27 +48,42 @@ function validVectorAnimation(data: unknown): boolean {
   return true
 }
 
-export function GiftDetailMedia({ imageUrl, animationUrl, title, replayLabel }: {
+export function GiftDetailMedia({ imageUrl, poster, animationUrl, title, replayLabel, tile=false, missingLabel }: {
   imageUrl?: string | null
-  animationUrl: string
+  poster?:string
+  animationUrl?: string
+  missingLabel?:string
   title: string
-  replayLabel: string
+  replayLabel?: string
+  tile?: boolean
 }) {
   const container = useRef<HTMLDivElement>(null)
   const animation = useRef<AnimationItem | null>(null)
   const [ready, setReady] = useState(false)
 
+  const [failedImage,setFailedImage]=useState(false)
   useEffect(() => {
     const host = container.current
     if (!host) return
     let disposed = false
     const abort = new AbortController()
     let item: AnimationItem | null = null
-    const timeout = window.setTimeout(() => abort.abort(), 12000)
+    let timeout:number|undefined
     setReady(false)
+    setFailedImage(false)
+    const motion=window.matchMedia("(prefers-reduced-motion: reduce)")
+    const pause=()=>{if(document.hidden)animation.current?.pause()}
+    const reduce=()=>{if(motion.matches)animation.current?.goToAndStop(0,true)}
+    const resize=new ResizeObserver(()=>animation.current?.resize())
+    resize.observe(host)
+    motion.addEventListener("change",reduce)
+    document.addEventListener("visibilitychange",pause)
 
     async function load() {
+      if(disposed)return
+      timeout=window.setTimeout(()=>abort.abort(),12000)
       try {
+        if(!animationUrl)return
         const response = await fetch(animationUrl, {
           signal: abort.signal,
           credentials: "omit",
@@ -83,7 +98,6 @@ export function GiftDetailMedia({ imageUrl, animationUrl, title, replayLabel }: 
         // The light renderer does not include Lottie expression execution.
         const { default: lottie } = await import("lottie-web/build/player/lottie_light")
         if (disposed || abort.signal.aborted) return
-        const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
         item = lottie.loadAnimation({
           container: host,
           renderer: "svg",
@@ -94,37 +108,59 @@ export function GiftDetailMedia({ imageUrl, animationUrl, title, replayLabel }: 
         })
         animation.current = item
         const failed = () => {
-          if (!disposed) setReady(false)
-          animation.current = null
+          if(disposed)return
+          setReady(false)
+          animation.current=null
+          item?.destroy()
+          item=null
         }
         item.addEventListener("data_failed", failed)
         item.addEventListener("error", failed)
         item.addEventListener("DOMLoaded", () => {
           if (disposed || animation.current !== item) return
           setReady(true)
-          if (!reduceMotion) item?.goToAndPlay(0, true)
+          if (!motion.matches&&!document.hidden) item?.goToAndPlay(0, true)
         })
       } catch { /* Keep the existing static preview on any failure. */ }
       finally { window.clearTimeout(timeout) }
     }
-    void load()
+    // A list may contain hundreds of gifts. Load only tiles near the viewport.
+    const observer=tile&&typeof IntersectionObserver!=="undefined"?new IntersectionObserver(entries=>{
+      if(entries.some(entry=>entry.isIntersecting)){
+        observer?.disconnect()
+        void load()
+      }
+    }):null
+    if(observer)observer.observe(host)
+    else void load()
 
     return () => {
+      resize.disconnect()
+      motion.removeEventListener("change",reduce)
+      document.removeEventListener("visibilitychange",pause)
+      observer?.disconnect()
       disposed = true
       abort.abort()
       window.clearTimeout(timeout)
       item?.destroy()
       animation.current = null
     }
-  }, [animationUrl])
+  }, [animationUrl,tile,imageUrl,poster])
+
+  if(tile)return <>
+    {!ready&&<span className="gift-name">{title}</span>}
+    <div ref={container} aria-hidden="true" className="absolute inset-0" style={{visibility:ready?"visible":"hidden"}}/>
+  </>
 
   return (
     <div className="relative aspect-square w-full overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]">
+      {!ready&&(!imageUrl||failedImage)&&missingLabel&&<span>{missingLabel}</span>}
       {imageUrl && (
-        <img src={imageUrl} alt={title}
+        <img key={imageUrl} src={imageUrl} alt={title}
           className="absolute inset-0 h-full w-full object-cover"
           style={{ visibility: ready ? "hidden" : "visible" }}
-          onError={event => { event.currentTarget.style.display = "none" }} />
+          onError={event => { if(!retryGiftPoster(event.currentTarget,poster))setFailedImage(true) }}
+          hidden={failedImage} />
       )}
       <div ref={container} aria-hidden="true" className="absolute inset-0 h-full w-full"
         style={{ visibility: ready ? "visible" : "hidden" }} />

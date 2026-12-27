@@ -1,7 +1,7 @@
 import {useState} from "react";
 import {Link,useParams} from "react-router-dom";
 import {useLanguage} from "../lib/useLanguage";
-import {call,readExistingTelegramIdentity} from "../lib/telegram-login";
+import {callObservedTelegram,readExistingTelegramIdentity} from "../lib/telegram-login";
 export function OffchainRecipientPage(){
  const {t}=useLanguage(),{orderId}=useParams();
  const [busy,setBusy]=useState(false),[message,setMessage]=useState(""),[ok,setOk]=useState(false);
@@ -9,8 +9,9 @@ export function OffchainRecipientPage(){
   if(busy||!orderId||!/^[a-f0-9-]{36}$/i.test(orderId))return;
   setBusy(true);setMessage("");
   try{
-   if(!await readExistingTelegramIdentity()){setMessage(t("Connect the intended Telegram account using the top button first.","请先通过顶部按钮登录指定的 Telegram 账号。"));return}
-   await call({action:"bind-offchain-recipient",order_id:orderId},true);setOk(true);
+   const identity=await readExistingTelegramIdentity();
+   if(!identity){setMessage(t("Connect the intended Telegram account using the top button first.","请先通过顶部按钮登录指定的 Telegram 账号。"));return}
+   await callObservedTelegram({action:"bind-offchain-recipient",order_id:orderId},identity);setOk(true);
    setMessage(t("Recipient identity verified. Tell the buyer to refresh their order.","接收者身份核验成功，请通知买家刷新订单。"));
   }catch{setMessage(t("Unable to verify. Check the account, private link and reservation expiry.","无法核验，请检查登录账号、私密链接和预订有效期。"))}
   finally{setBusy(false)}

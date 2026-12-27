@@ -1,0 +1,87 @@
+.account-anchor {position:relative}
+.account-dropdown {
+  position:absolute;top:calc(100% + 8px);right:0;z-index:50;
+  width:254px;max-width:calc(100vw - 24px);max-height:calc(100dvh - var(--market-header-offset,72px) - 8px);
+  overflow:auto;overscroll-behavior:contain;padding-block:5px;
+  background:#2d3948;color:#fff;border:1px solid #ffffff14;border-radius:12px;
+  box-shadow:0 12px 32px #0005,0 2px 6px #0002
+}
+.account-dropdown:lang(ru),.account-dropdown:lang(fr){width:274px}
+.account-links button,.drawer-scroll[data-account-menu] .drawer-platform a {
+  display:flex;align-items:center;text-align:start;gap:13px;width:100%;min-height:42px;
+  padding:9px 15px;font-size:14px;font-weight:500;line-height:20px;
+  color:#f5f8fc;cursor:pointer;overflow-wrap:anywhere;transition:background-color .12s
+}
+.account-links button:hover,.drawer-scroll[data-account-menu] .drawer-platform a:hover,
+.account-links button:focus-visible,.drawer-scroll[data-account-menu] .drawer-platform a:focus-visible {background:#ffffff12}
+.account-links button:focus-visible,.drawer-scroll[data-account-menu] .drawer-platform a:focus-visible {outline:2px solid #53c8ff;outline-offset:-2px}
+.account-links button svg,.drawer-scroll[data-account-menu] .drawer-platform svg {flex:none;width:19px;height:19px;color:#e0e9f1}
+.account-links button[data-entry=logout] {border-block-start:1px solid #ffffff1a;margin-block-start:3px}
+.account-count {flex:none;margin-inline-start:auto;color:#afbfcd;font-variant-numeric:tabular-nums;font-weight:400}
+/* One scrolling column, including the sign-out control. No fixed overlay at the bottom. */
+.account-drawer:has([data-account-menu]) {box-shadow:none}
+@media (max-width:767px) {
+  .account-drawer:has([data-account-menu]) {width:74vw}
+  .account-drawer:has([data-account-menu]):is(:lang(ru),:lang(fr),:lang(es)) {width:76vw}
+}
+@media (max-width:359px) {
+  .account-drawer:has([data-account-menu]) {width:76vw}
+}
+.drawer-scroll[data-account-menu] {
+  --pad:clamp(12px,4vw,18px);
+  --row:clamp(38px,4.6dvh,42px);
+  display:block;position:relative;overflow-y:auto;overscroll-behavior:contain;
+  padding:calc(12px + env(safe-area-inset-top)) env(safe-area-inset-right) calc(10px + env(safe-area-inset-bottom)) 0
+}
+.drawer-scroll[data-account-menu] .drawer-content {
+  display:flex;flex-direction:column;min-height:100%;overflow:visible
+}
+.drawer-scroll[data-account-menu] .drawer-content > * {flex:none;min-width:0}
+.drawer-scroll[data-account-menu] .account-close {
+  top:calc(7px + env(safe-area-inset-top));right:calc(4px + env(safe-area-inset-right))
+}
+.drawer-scroll[data-account-menu] .account-close:hover {background:#ffffff0f}
+.drawer-scroll[data-account-menu] .account-identity {
+  padding:1px 46px 2px var(--pad);font-size:16px;line-height:21px;font-weight:650
+}
+.drawer-scroll[data-account-menu] .account-identity small {
+  display:block;margin-top:2px;color:#53c8ff;font-size:12px;font-weight:400;line-height:17px
+}
+.drawer-scroll[data-account-menu] .drawer-content .drawer-platform {
+  order:0;flex:none;overflow:visible;padding:0;min-height:0
+}
+.drawer-scroll[data-account-menu] .drawer-content :is(.account-section-title,.drawer-platform h2) {
+  margin:clamp(12px,1.75dvh,20px) 0 3px;padding:0 var(--pad);font-size:11px;line-height:16px;
+  font-weight:500;letter-spacing:.035em;color:#97a6b6;text-transform:uppercase
+}
+.drawer-scroll[data-account-menu] [data-account=ton] .account-section-title:first-child {
+  padding-right:46px;line-height:32px;margin:0 0 7px
+}
+.drawer-scroll[data-account-menu] .drawer-platform a,.drawer-scroll[data-account-menu] .account-links button {
+  min-height:var(--row);padding:7px var(--pad);gap:12px;font-size:14px;font-weight:400;
+  line-height:20px;border:0;margin:0
+}
+.drawer-scroll[data-account-menu] .account-anchor > button {
+  min-height:42px;height:auto;white-space:normal;line-height:18px;padding:7px 8px;font-size:14px;
+  margin:3px var(--pad);width:calc(100% - 2 * var(--pad))
+}
+.drawer-scroll[data-account-menu] .account-anchor > button svg {flex:none}
+.telegram-account-bar {
+  display:grid;grid-template-columns:30px minmax(0,1fr) fit-content(48%);align-items:center;
+  column-gap:clamp(6px,2vw,8px);margin-top:auto;padding:14px var(--pad) 0;font-size:14px;font-weight:600;line-height:18px
+}
+.telegram-account-bar .telegram-account-avatar {width:30px;height:30px;color:#f1f6fb;background:#3f627c}
+.telegram-account-bar small {display:block;color:#9babba;font-size:11px;line-height:15px;font-weight:400}
+.telegram-account-bar small:lang(en) {text-transform:capitalize}
+.telegram-account-bar button {
+  min-height:40px;min-width:0;cursor:pointer;text-align:end;font-size:13px;font-weight:500;
+  color:#53c8ff;line-height:17px
+}
+.telegram-account-bar button:hover {text-decoration:underline}
+.telegram-account-bar button:focus-visible {outline:2px solid #53c8ff;outline-offset:2px}
+.account-links button:disabled {cursor:not-allowed;color:#b1becd}
+.account-links button:disabled:hover {background:transparent}
+.telegram-account-bar [role=alert] {grid-column:1/-1}
+.account-anchor > [role=alert] {position:absolute;top:100%;background:#2d3948;padding:6px;z-index:51}
+.drawer-scroll[data-account-menu] .account-anchor > [role=status] {position:static;width:auto;margin:4px var(--pad)}
+.drawer-scroll[data-account-menu] .account-identity bdi,.telegram-account-bar bdi {overflow-wrap:anywhere}

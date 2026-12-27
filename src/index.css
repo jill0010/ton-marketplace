@@ -142,8 +142,33 @@ body {
 .telegram-account-trigger { max-width: 176px; }
 .telegram-account-avatar { background: #40505e; color: #bcc9d3; }
 
+/* The expanded menu owns the trigger fill. Keyboard focus is independent. */
+@media (min-width:1240px) {
+  header nav :is(.fragment-connect-wallet,.telegram-account-trigger)[aria-expanded] {
+    background-color:#2a343e;
+    box-shadow:none;
+  }
+  header nav :is(.fragment-connect-wallet,.telegram-account-trigger)[aria-expanded="true"] {
+    background-color:#248bda;
+    color:#fff;
+  }
+  header nav :is(.fragment-connect-wallet,.telegram-account-trigger)[aria-expanded="true"] > svg {
+    opacity:1;
+    color:#fff;
+  }
+  header nav .telegram-account-trigger[aria-expanded="true"] .telegram-account-avatar {color:#fff}
+  header nav :is(.fragment-connect-wallet,.telegram-account-trigger):focus:not(:focus-visible) {outline:none}
+  header nav :is(.fragment-connect-wallet,.telegram-account-trigger):focus-visible {
+    outline:2px solid #53c8ff;
+    outline-offset:2px;
+  }
+}
+
 /* Public translated prose may wrap; keep native form values and admin layout unchanged. */
 .public-business-content { min-width: 0; overflow-wrap: anywhere; }
 .public-business-content :where(button, select, input, textarea) { max-inline-size: 100%; }
 .public-business-content :where(button) { white-space: normal; }
 .public-business-content :where([role="dialog"]) { max-block-size: calc(100dvh - 2rem); overflow-y: auto; }
+
+.fg-back-arrow{display:inline-block;vertical-align:middle;flex-shrink:0}
+.fg-back-arrow:dir(rtl){transform:scaleX(-1)}

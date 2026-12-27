@@ -6,6 +6,10 @@ export const offchainCatalogChangeKey="freegment:offchain-catalog-change:v1"
 export function notifyOffchainCatalogChanged(){
  try{localStorage.setItem(offchainCatalogChangeKey,Date.now()+":"+Math.random())}catch{/* The next focus/refresh still reads the server. */}
 }
+// Both sources count the whole eligible inventory, independent of the visible page.
+export function offchainInventoryTotal(snapshot:{peers:readonly unknown[]}|undefined,legacyTotal:number|null){
+ return snapshot?.peers.length??legacyTotal
+}
 // The endpoint returns a page, not a count. A full page only establishes a
 // lower bound; a shorter nonempty final page establishes the current total.
 export function marketPageCount(offset:number,length:number){
@@ -37,6 +41,14 @@ export function filterMarketListings<T extends PublicAsset & {price_nano:string;
 // A complete, unfiltered public snapshot can supply every local view instantly.
 // Partial snapshots must never be mistaken for global search/price-ranking results.
 export type OffchainCatalogPage<T>={available:boolean;items:T[];total:number;matched:number}
+// Preserve a restored page until we have the unfiltered response. Only complete
+// snapshots can combine groups and channels, and they always fit on one page.
+export function assetFilter(snapshot:OffchainCatalogPage<unknown>|null,kind:string,offset:number){
+ if(!snapshot?.available)return {paginated:false,kind,offset}
+ const paginated=snapshot.total!==snapshot.items.length||snapshot.matched!==snapshot.total||snapshot.total>marketPageSize
+ if(paginated)return kind==="peers"?{paginated,kind:"all",offset:0}:{paginated,kind,offset}
+ return {paginated,kind:kind==="channel"||kind==="supergroup"?"peers":kind,offset:0}
+}
 export function marketPageFromSnapshot<T extends PublicAsset & {price_nano:string;checked_at:string}>(snapshot:OffchainCatalogPage<T>|null,kind:string,search:string,sort:string,offset:number):OffchainCatalogPage<T>|null{
  if(!snapshot||!snapshot.available)return null
  const query=search.trim().toLowerCase().replace(/^@/,"").slice(0,128)

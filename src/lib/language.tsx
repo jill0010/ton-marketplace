@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import type { ReactNode } from "react"
+import { resolveMarketLanguage } from "./market-language"
 import { LanguageContext } from "./language-context"
 import type { Language } from "./language-context"
 import pack from "./public-language-pack.json"
@@ -158,26 +159,28 @@ const TRANSLATIONS: Partial<Record<Language, Record<string, string>>> = {
   },
 }
 
-export function LanguageProvider({ children }: { children: ReactNode }) {
+const browserPreference = {
+  read: (): string | null => localStorage.getItem("ton-marketplace-language"),
+  write: (language: Language) => localStorage.setItem("ton-marketplace-language", language),
+}
+
+export function LanguageProvider({ children, preference = browserPreference }: {
+  children: ReactNode
+  preference?: typeof browserPreference
+}) {
   const [language, setLanguageState] = useState<Language>(() => {
-    try {
-      const saved = localStorage.getItem("ton-marketplace-language")
-      return saved === "zh" || saved === "zh-TW" || saved === "ru" || saved === "ar" || saved === "ja" || saved === "fr" || saved === "es"
-        ? saved
-        : "en"
-    } catch {
-      return "en"
-    }
+    let saved: string | null = null
+    try { saved = preference.read() } catch { /* Storage may be blocked. */ }
+    const preferred = typeof navigator === "undefined" ? [] :
+      [...(navigator.languages ?? []), navigator.language]
+    return resolveMarketLanguage(saved, preferred)
   })
 
   const setLanguage = useCallback((next: Language) => {
     setLanguageState(next)
-    try {
-      localStorage.setItem("ton-marketplace-language", next)
-    } catch {
-      // Language selection still works for the current session.
-    }
-  }, [])
+    // Only an explicit choice overrides browser preferences on later visits.
+    try { preference.write(next) } catch { /* Keep the in-memory choice. */ }
+  }, [preference])
 
   const [published,setPublished]=useState<{language:Language;entries:Record<string,string>}|null>(null)
   useEffect(()=>{

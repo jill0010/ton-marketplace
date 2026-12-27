@@ -1,5 +1,6 @@
 import {anonymousSupabase,ensureAnonymousSession} from "./supabase";
-export type Identity={telegram_id:string;username:string|null;display_name:string|null;picture_url?:string|null;picture_data?:string|null;expires_at:string};
+import {runBoundAnonymous,runBoundTelegramPage,telegramPageKey,createObservedTelegramAuthority} from "./anonymous-operation-scope";
+export type Identity={telegram_id:string;username:string|null;display_name:string|null;picture_url?:string|null;picture_data?:string|null;verified_at?:string;expires_at:string};
 export type OffchainChannelCheck={chat_type?:"channel"|"supergroup";username:string;status:"verified"|"bot_required"|"not_owner"|"unavailable";title?:string;chat_id?:string};
 export type OffchainAsset={chat_type?:"channel"|"supergroup";chat_id:string;username:string;title:string;state:"draft"|"listed"|"delisted"|"suspended";price_nano:string|null;payout_wallet:string|null;checked_at:string;reason:string|null};
 export type OffchainOrder={id:string;chat_id:string;username:string;recipient_username:string;recipient_verified:boolean;price_nano:string;reserve_nano:string;fee_bps:number;state:"pilot_locked"|"reserved"|"cancelled"|"expired"|"invalidated"|"awaiting_delivery"|"cancel_review"|"delivery_review"|"refund_review"|"disputed"|"settled"|"refunded"|"split_settled";funded_at?:string|null;cancellation_notice_at?:string|null;created_at:string;expires_at:string;side:"buyer"|"seller"};
@@ -13,14 +14,41 @@ export type PurchaseIntent={id:string;chat_id:string;purchase_epoch?:string;user
 export type RecipientIntentPreview=Pick<PurchaseIntent,"chat_id"|"username"|"recipient_username"|"expires_at"|"payment_enabled"|"may_broadcast">;
 type Result={status?:string;intent_id?:string;review_id?:string;expires_at?:string;may_sign?:boolean;intent?:PurchaseIntent;recipient_code?:string;recipient_preview?:RecipientIntentPreview;confirmed?:boolean;may_broadcast?:boolean;group_trade_enabled?:boolean;native_import_enabled?:boolean;wallet_assets?:LinkedWalletAssets;agreements?:ChannelAgreements;appeals?:ChannelAppeal[];pilot_offers?:OffchainPilotOffer[];orders?:OffchainOrder[];order_id?:string;payment_enabled?:boolean;success:boolean;available:boolean;identity?:Identity|null;url?:string;bot_username?:string;channels?:OffchainChannelCheck[];assets?:OffchainAsset[];saved?:boolean};
 export class LoginFailure extends Error {}
+const observedTelegramAuthority=createObservedTelegramAuthority<Identity>();
 export async function call(body:Record<string,unknown>,existingOnly=false):Promise<Result>{
  // The callback must use the same existing anonymous browser session; never
  // create a new actor while consuming a one-time Telegram authorization code.
  const session=existingOnly||body.action==="finish"||body.action==="logout"
   ?(await anonymousSupabase.auth.getSession()).data.session:await ensureAnonymousSession();
  if(!session?.user.is_anonymous)throw new LoginFailure("SESSION_REQUIRED");
+ if(body.action==="status")return callBound(body,session);
+ return invokeWithToken(body,session.access_token);
+}
+// Preserve the exact server timestamp string, including PostgreSQL microseconds.
+export function telegramIdentityAction(action:"logout"|"refresh-avatar",identity:Identity|null):Promise<Result>{
+ if(!identity||! /^[1-9][0-9]{0,19}$/.test(identity.telegram_id)||typeof identity.verified_at!=="string"||!Number.isFinite(Date.parse(identity.verified_at)))throw new LoginFailure("IDENTITY_REVISION_REQUIRED");
+ const body={action,telegram_id:identity.telegram_id,verified_at:identity.verified_at};
+ return observedTelegramAuthority.run(identity,readAnonymousScopeSession,()=>true,Date.now,token=>invokeWithToken(body,token));
+}
+// Bind all scoped business calls to a status observation, not the identity
+// that happens to be current when the Edge request arrives.
+export function callObservedTelegram(body:Record<string,unknown>,identity:Identity|null,live:()=>boolean=()=>true):Promise<Result>{
+ if(!identity||typeof identity.verified_at!=="string")throw new LoginFailure("IDENTITY_REVISION_REQUIRED");
+ const request={...body,expected_telegram_id:identity.telegram_id,expected_verified_at:identity.verified_at};
+ return observedTelegramAuthority.run(identity,readAnonymousScopeSession,live,Date.now,token=>invokeWithToken(request,token));
+}
+// Other scoped business endpoints reuse the exact in-memory observation and
+// captured native bearer. No session creation, replacement or automatic retry.
+export function runObservedTelegramRequest<T>(identity:Identity,live:()=>boolean,dispatch:(token:string)=>Promise<T>):Promise<T>{
+ return observedTelegramAuthority.run(identity,readAnonymousScopeSession,live,Date.now,dispatch);
+}
+export function r6SessionBinding(session:unknown,identity:unknown){return telegramPageKey(session,identity,Date.now())}
+export function sameR6SessionBinding(before:unknown,identity:unknown,after:unknown,current:unknown){
+ const key=r6SessionBinding(before,identity);return key!==null&&key===r6SessionBinding(after,current);
+}
+async function invokeWithToken(body:Record<string,unknown>,token:string):Promise<Result>{
  const {data,error}=await anonymousSupabase.functions.invoke("v4-telegram-login",{
-  body,headers:{Authorization:"Bearer "+session.access_token}
+  body,headers:{Authorization:"Bearer "+token}
  });
  if(error||data?.success!==true){
   let code=typeof data?.code==="string"?data.code:"";
@@ -29,6 +57,31 @@ export async function call(body:Record<string,unknown>,existingOnly=false):Promi
   throw new LoginFailure(/^[A-Z0-9_]{1,80}$/.test(code)?code:ctx instanceof Response?"HTTP_"+ctx.status:"NETWORK_OR_SESSION");
  }
  return data as Result;
+}
+async function readAnonymousScopeSession(){
+ const r=await anonymousSupabase.auth.getSession();
+ if(r.error)throw new LoginFailure("SESSION_STATUS_UNAVAILABLE");
+ return r.data.session;
+}
+// Never retry a scoped write, switch to a replacement bearer, or create a session.
+export async function callBound(body:Record<string,unknown>,before:unknown,live:()=>boolean=()=>true):Promise<Result>{
+ const result=await runBoundAnonymous(before,readAnonymousScopeSession,live,Date.now,token=>invokeWithToken(body,token));
+ if(body.action==="status"&&result.available&&result.identity&&!observedTelegramAuthority.remember(result.identity,before,Date.now()))throw new LoginFailure("IDENTITY_REVISION_REQUIRED");
+ return result;
+}
+// Only the two initial page snapshot reads may establish a fresh scope.
+// All later requests must carry the scope of the displayed snapshot.
+export function callTelegramPage(body:Record<string,unknown>,expected:string|null,live:()=>boolean){
+ if(expected===null&&body.action!=="my-offchain-channels"&&body.action!=="my-offchain-orders")throw Error("Telegram snapshot required");
+ const read=async()=>{
+  const native=await readAnonymousScopeSession();
+  const r=await callBound({action:"status"},native,live);
+  const identity=r.available?r.identity??null:null;
+  const key=telegramPageKey(native,identity,Date.now());
+  if(!key||!identity||!live())throw Error("Telegram snapshot unavailable");
+  return {key,native,identity};
+ };
+ return runBoundTelegramPage(expected,read,live,(_native,scope)=>callObservedTelegram(body,scope.identity,live));
 }
 export function failureCode(e:unknown){return e instanceof LoginFailure?e.message:"NETWORK_OR_SESSION"}
 
@@ -40,11 +93,7 @@ export async function readExistingTelegramIdentity():Promise<Identity|null>{
  const {data,error}=await anonymousSupabase.auth.getSession();
  if(error)throw new LoginFailure("SESSION_STATUS_UNAVAILABLE");
  if(!data.session?.user.is_anonymous)return null;
- const actor=data.session.user.id;
- const r=await call({action:"status"},true);
- const latest=await anonymousSupabase.auth.getSession();
- if(latest.error)throw new LoginFailure("SESSION_STATUS_UNAVAILABLE");
- if(latest.data.session?.user.id!==actor)return null;
+ const r=await callBound({action:"status"},data.session);
  const identity=r.available?r.identity??null:null;
  return identity&&Date.parse(identity.expires_at)>Date.now()?identity:null;
 }

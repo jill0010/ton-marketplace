@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from "react";
 import {Link} from "react-router-dom";
-import {call,LoginFailure,failureCode,notifyTelegramIdentityChanged,telegramIdentityChanged,telegramPopupState,finishTelegramPopup,type Identity} from "../lib/telegram-login";
+import {call,telegramIdentityAction,LoginFailure,failureCode,notifyTelegramIdentityChanged,telegramIdentityChanged,telegramPopupState,finishTelegramPopup,type Identity} from "../lib/telegram-login";
 import {useLanguage} from "../lib/useLanguage";
 import {hasOpsTelegramMarker,finishOpsTelegram} from "../lib/ops-telegram-login";
 import {telegramConnect,TelegramConnectIcon} from "../components/FragmentConnectStyle";
@@ -10,7 +10,14 @@ export function TelegramLoginPage(){
 }
 function OpsTelegramCallback(){
  const started=useRef(false),[error,setError]=useState(""),[done,setDone]=useState(false);
- useEffect(()=>{if(started.current)return;started.current=true;const params=new URLSearchParams(window.location.search);window.history.replaceState(window.history.state,"",window.location.pathname);void finishOpsTelegram(params).then(()=>setDone(true)).catch(e=>setError(e instanceof Error?e.message:"管理员 Telegram 验证未完成"))},[]);
+ useEffect(()=>{
+  if(started.current)return;started.current=true;
+  let active=true;const leave=()=>{active=false};
+  window.addEventListener("pagehide",leave);
+  const params=new URLSearchParams(window.location.search);window.history.replaceState(window.history.state,"",window.location.pathname);
+  void finishOpsTelegram(params,()=>active).then(()=>{if(active)setDone(true)}).catch(e=>{if(active)setError(e instanceof Error?e.message:"管理员 Telegram 验证未完成")});
+  return()=>{active=false;window.removeEventListener("pagehide",leave)};
+ },[]);
  return <main className="mx-auto max-w-xl space-y-4 rounded-xl border border-white/10 p-6"><h1 className="text-xl font-semibold">管理员 Telegram 身份绑定</h1>{error?<p role="alert">{error}</p>:done?<p>数字 Telegram ID 已核验绑定。请先启动 @NFTtzbot，消息送达仍需实际验收。</p>:<p>正在验证官方授权…</p>}{(error||done)&&<Link to="/admin/tasks" className="text-sky-300">返回运营后台</Link>}</main>
 }
 function CustomerTelegramLoginPage(){
@@ -40,8 +47,8 @@ function CustomerTelegramLoginPage(){
  },[]);
  useEffect(()=>{const refresh=()=>{void loadStatus().catch(()=>{setIdentity(null);setAvailable(false)})};window.addEventListener(telegramIdentityChanged,refresh);return()=>window.removeEventListener(telegramIdentityChanged,refresh)},[]);
  async function start(){setBusy(true);setError("");try{const r=await call({action:"start"});if(!r.available||!r.url)throw Error("Login unavailable");const u=new URL(r.url);if(u.origin!=="https://oauth.telegram.org"||u.pathname!=="/auth")throw Error("Invalid redirect");window.location.assign(u.href)}catch(e){showFailure(t("Unable to start Telegram login.","无法启动 Telegram 登录。"),e);setBusy(false)}}
- async function refreshAvatar(){setBusy(true);setError("");try{await call({action:"refresh-avatar"},true);await load();notifyTelegramIdentityChanged()}catch(e){showFailure(t("Profile photo unavailable.","暂无法读取头像。"),e)}finally{setBusy(false)}}
- async function logout(){setBusy(true);setError("");try{await call({action:"logout"});await load();notifyTelegramIdentityChanged()}catch(e){showFailure(t("Logout not confirmed.","退出登录未确认。"),e)}finally{setBusy(false)}}
+ async function refreshAvatar(){setBusy(true);setError("");try{const r=await telegramIdentityAction("refresh-avatar",identity);if(!r.available)throw new LoginFailure("LOGIN_DISABLED");await load();notifyTelegramIdentityChanged()}catch(e){showFailure(t("Profile photo unavailable.","暂无法读取头像。"),e)}finally{setBusy(false)}}
+ async function logout(){setBusy(true);setError("");try{const r=await telegramIdentityAction("logout",identity);if(!r.available)throw new LoginFailure("LOGIN_DISABLED");await load();notifyTelegramIdentityChanged()}catch(e){showFailure(t("Logout not confirmed.","退出登录未确认。"),e)}finally{setBusy(false)}}
  return <main className="mx-auto max-w-xl space-y-4 rounded-xl border border-white/10 p-6">
  <h1 className="text-2xl font-semibold" translate="no">Telegram Login</h1>
  <p className="text-sm text-zinc-400">{t("Telegram identity is separate from TON wallet authorization. No Telegram passwords or verification codes are collected by the marketplace.","Telegram 身份独立于 TON 钱包授权。商城不收集 Telegram 密码或验证码。")}</p>

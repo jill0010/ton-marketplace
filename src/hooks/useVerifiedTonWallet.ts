@@ -1,4 +1,4 @@
-import { createContext, createElement, useContext, useEffect, useRef, useState, type PropsWithChildren } from "react";
+import { createContext, createElement, useContext, useCallback, useEffect, useRef, useState, type PropsWithChildren } from "react";
 import { useTonAddress, useTonConnectUI } from "@tonconnect/ui-react";
 import { anonymousSupabase, ensureAnonymousSession, supabase } from "../lib/supabase.ts";
 import { useLanguage } from "../lib/useLanguage";
@@ -13,7 +13,7 @@ export type WalletVerification = {
 };
 
 function useVerifiedTonWalletState(admin = false) {
-  const ensureSession = admin ? async()=>{const s=await supabase.auth.getSession();if(s.error||!s.data.session||s.data.session.user.is_anonymous!==false)throw Error("需要正式管理员账户");return s.data.session;} : ensureAnonymousSession;
+  const ensureSession = useCallback(async()=>{if(!admin)return ensureAnonymousSession();const s=await supabase.auth.getSession();if(s.error||!s.data.session||s.data.session.user.is_anonymous!==false)throw Error("需要正式管理员账户");return s.data.session;},[admin]);
   const [tonConnectUI] = useTonConnectUI();
   const {language}=useLanguage();
   const walletAddress = useTonAddress();
@@ -27,7 +27,7 @@ function useVerifiedTonWalletState(admin = false) {
     WalletVerification | null
   >(null);
   const [notice,setNotice]=useState<{code:WalletFeedbackCode;adminText:string;version?:string}>({code:"none",adminText:""});
-  const setProofMessage=(adminText:string,code:WalletFeedbackCode="none",version?:string)=>setNotice({code,adminText,version});
+  const setProofMessage=useCallback((adminText:string,code:WalletFeedbackCode="none",version?:string)=>setNotice({code,adminText,version}),[]);
   const proofMessage=admin?notice.adminText:walletFeedback(notice.code,language,notice.version);
 
   const pendingProofRef = useRef(false);
@@ -45,7 +45,7 @@ function useVerifiedTonWalletState(admin = false) {
 
   // TON logout never signs out the shared Supabase actor or Telegram identity.
   // Invalidate all in-flight wallet-only requests before awaiting the bridge.
-  function clearWalletState(preserveConnect = false, clearConnectParameters = true) {
+  const clearWalletState = useCallback((preserveConnect = false, clearConnectParameters = true) => {
     walletSessionRef.current += 1;
     restoreRequestRef.current += 1;
     if (!preserveConnect) {
@@ -64,9 +64,9 @@ function useVerifiedTonWalletState(admin = false) {
     setRestoring(false);
     setProofMessage("");
     if (clearConnectParameters) tonConnectUI.setConnectRequestParameters(null);
-  }
+  },[tonConnectUI,setProofMessage]);
 
-  async function disconnectWallet() {
+  const disconnectWallet=useCallback(async()=>{
     if (disconnectingRef.current) return;
     disconnectingRef.current = true;
     reconnectingRef.current = false;
@@ -76,7 +76,7 @@ function useVerifiedTonWalletState(admin = false) {
     } finally {
       disconnectingRef.current = false;
     }
-  }
+  },[clearWalletState,tonConnectUI]);
 
   // Restore the server-verified wallet status.
   useEffect(() => {
@@ -229,7 +229,7 @@ function useVerifiedTonWalletState(admin = false) {
     return () => {
       active = false;
     };
-  }, [walletAddress, tonConnectUI]);
+  }, [walletAddress, tonConnectUI, admin, ensureSession, disconnectWallet, setProofMessage]);
 
   // Listen for TON Connect and verify the TON Proof.
   useEffect(() => {
@@ -441,7 +441,7 @@ function useVerifiedTonWalletState(admin = false) {
       window.clearInterval(timer);
       window.removeEventListener("focus", check);
     };
-  }, [tonConnectUI]);
+  }, [tonConnectUI, admin, ensureSession, clearWalletState, setProofMessage]);
 
   // Closing the QR is not proof that the remote wallet rejected the request.
   // Allow late matching responses until timeout, or invalidate on a new scan.
@@ -469,7 +469,7 @@ function useVerifiedTonWalletState(admin = false) {
     return () => {
       unsubscribe();
     };
-  }, [tonConnectUI]);
+  }, [tonConnectUI,setProofMessage]);
   // Request a one-time challenge and open the wallet connection modal.
   async function connectAndVerifyWallet(forceFreshProof = false) {
     if (disconnectingRef.current || connectingRef.current || verificationInProgressRef.current || connecting || verifying || restoring || (isWalletVerified && !forceFreshProof)) return;

@@ -1,3 +1,4 @@
+import {AssetsIntro} from "../components/AssetsIntro"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { useTonConnectUI, useTonWallet } from "@tonconnect/ui-react"
@@ -369,28 +370,13 @@ export function AssetsPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-sm text-zinc-500">{t("Wallet portfolio", "钱包资产")}</p>
-          <h1 className="mt-1 text-3xl font-semibold text-white">{t("My Assets", "我的资产")}</h1>
-          <p className="mt-2 text-sm text-zinc-400">{t("Official Telegram collectibles held by your connected TON wallet.", "自动读取当前连接 TON 钱包持有的 Telegram 官方收藏品。")}</p>
-        </div>
+      <AssetsIntro connected={!!walletAddress} connect={()=>void connectAndVerifyWallet()} busy={connecting||verifying}>
         {walletAddress && (
           <button type="button" onClick={() => void loadAssets(true)} disabled={assetsRefreshing} className="rounded-full border border-white/15 px-4 py-2 text-sm text-zinc-200 hover:bg-white/5 disabled:opacity-50">
             {assetsRefreshing ? t("Refreshing…", "正在刷新…") : t("Refresh assets", "刷新资产")}
           </button>
         )}
-      </div>
-
-      {!walletAddress && (
-        <section className="rounded-3xl border border-white/10 bg-white/[0.03] p-6">
-          <h2 className="text-lg font-medium text-white">{t("Connect your TON wallet", "连接 TON 钱包")}</h2>
-          <p className="mt-2 text-sm text-zinc-400">{t("Connect your TON wallet to automatically load its public NFT assets.", "连接 TON 钱包后，系统将自动读取该地址的公开 NFT 资产。")}</p>
-          <button type="button" onClick={() => void connectAndVerifyWallet()} disabled={connecting || verifying} className="mt-5 rounded-full bg-sky-500 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">
-            {t("Connect wallet", "连接钱包")}
-          </button>
-        </section>
-      )}
+      </AssetsIntro>
 
       {walletAddress && (
         <>

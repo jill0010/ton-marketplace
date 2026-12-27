@@ -1,0 +1,20 @@
+.ud-clock{container-type:inline-size;display:flex;align-items:center;justify-content:center;gap:min(4%,16px);white-space:nowrap;color:#9aabba}
+.ud-clock>span{font-size:clamp(11px,3.8cqi,14px)}
+.ud-clock bdi{display:flex;min-width:0;align-items:center;font-size:clamp(11px,4cqi,14px);font-weight:700;font-variant-numeric:tabular-nums}
+.ud-clock bdi>span{width:1.14em;min-width:.6em;text-align:center;color:#535e69}
+.ud-clock b{display:inline-flex;flex:none;align-items:center;color:#fff}
+.ud-days,.ud-clock b:not(.ud-days)>.ud-digit{background:var(--ud-bg,#202b34);border-radius:var(--radius-lg,.5rem)}
+.ud-days{height:28px;padding:0 7px;white-space:pre}
+.ud-digit{display:inline-block;height:28px;overflow:hidden;flex:none;text-align:center}
+.ud-clock b:not(.ud-days)>.ud-digit{min-width:21px}
+.ud-clock b:not(.ud-days)>.ud-digit:first-child{border-start-end-radius:2px;border-end-end-radius:2px}
+.ud-clock b:not(.ud-days)>.ud-digit:last-child{margin-left:1px;border-start-start-radius:2px;border-end-start-radius:2px}
+.ud-track{display:inline-block;position:relative;vertical-align:top;margin:2px 0;line-height:24px;white-space:pre}
+@media(prefers-reduced-motion:no-preference){
+  .ud-track[data-prev-val]::before{content:attr(data-prev-val) "\A"}
+  .ud-track[data-prev-val]{animation:ud-countdown-move ease-in-out .7s 1 forwards}
+}
+@keyframes ud-countdown-move{
+  0%{transform:translateY(0%)}
+  100%{transform:translateY(-50%)}
+}

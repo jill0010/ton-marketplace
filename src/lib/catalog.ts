@@ -2,7 +2,7 @@ import {
   PRODUCT_TYPES,
   type Product,
   type ProductType,
-} from "../types/product"
+} from "../types/product.ts"
 
 export const SORT_OPTIONS = [
   "default",

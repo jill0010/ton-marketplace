@@ -1,5 +1,5 @@
 // A locally cached formal Auth account is never a workspace admission.
-export type AdminWalletAdmission={actor:string;address:string;fast?:boolean;walletOnly?:boolean};
+export type AdminWalletAdmission={actor:string;address:string;fast?:boolean;walletOnly?:boolean;sessionKey?:string;sessionAal?:"aal1"|"aal2"};
 export function matchesAdminWalletProof(status:unknown,wallet:{address:string;chain:string}|null|undefined):boolean{
  if(!status||typeof status!=="object"||!wallet||wallet.chain!=="-239")return false;
  const s=status as Record<string,unknown>;

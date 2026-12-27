@@ -1,3 +1,5 @@
+import {W04UnifiedAdminEntry} from "../components/W04UnifiedAdminEntry";
+import {W04OfficialUploadEntry} from "../components/W04OfficialUploadEntry";
 import {adminNftPublishable,isTextCollectible} from "../../supabase/functions/_shared/admin-nft-upload-policy.ts";
 import {useAdminWalletConfirmation} from "../components/useAdminWalletConfirmation";
 import { useEffect, useState } from "react";
@@ -91,7 +93,14 @@ function parseIdentifier(value: string) {
   return null;
 }
 
+// The legacy page remains the default. The separately approved W04
+// frontend build switch selects the new path; once selected it never falls
+// back to legacy direct inserts, including when the server is unavailable.
 export function ProductAdminPage() {
+ if(import.meta.env.VITE_W04_UNIFIED_ADMIN_ENABLED==="true")return <W04UnifiedAdminEntry/>;
+ return import.meta.env.VITE_W04_OFFICIAL_UPLOAD_ENABLED==="true"?<W04OfficialUploadEntry/>:<LegacyProductAdminPage/>;
+}
+function LegacyProductAdminPage() {
   const {walletOnly,confirmWallet}=useAdminWalletConfirmation();
   const [params]=useSearchParams();const batchView=params.get("upload")==="batch";
   const [identifier, setIdentifier] = useState("");

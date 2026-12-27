@@ -13,18 +13,21 @@ export function CustomerBotMenuEditor({draft,onChange,language,editable}:{draft:
   const key=(action:Action)=>"menu_"+action+"_"+language
   const value=(action:Action)=>draft[key(action)]??base[action]
   const update=(action:Action,text:string)=>{
+    if(!editable)return
     const next={...draft}
     if(text==="")delete next[key(action)]
     else next[key(action)]=text
     onChange(next)
   }
   const move=(i:number,delta:number)=>{
+    if(!editable)return
     const next=[...order],j=i+delta
     if(j<0||j>=next.length)return
     ;[next[i],next[j]]=[next[j],next[i]]
     onChange({...draft,menu_order:next.join(",")})
   }
   const reset=()=>{
+    if(!editable)return
     const next={...draft}
     for(const action of actions)delete next[key(action)]
     delete next.menu_order

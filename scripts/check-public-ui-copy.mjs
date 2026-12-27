@@ -2,8 +2,11 @@ import {readFileSync} from "node:fs";import assert from "node:assert/strict";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 const base=JSON.parse(read("src/lib/public-language-pack.json")),extra=JSON.parse(read("src/lib/public-ui-copy.json"));
 const langs=["en","zh","zh-TW","ru","ar","ja","fr","es"],keys=new Set(Object.values(base).map(x=>x.en));
+// These menu entries share English captions with the footer but have distinct translations.
+const menuLabels=new Map([["Account invitation rewards","Invite & Earn"],["Account support","Support"]]);
+for(const [key,label] of menuLabels)assert.equal(extra[key]?.en,extra[label]?.en);
 for(const [en,values] of Object.entries(extra)){
- assert.ok(!keys.has(en),"duplicate "+en);keys.add(en);assert.equal(values.en,en);assert.deepEqual(Object.keys(values).sort(),[...langs].sort());
+ assert.ok(!keys.has(en),"duplicate "+en);keys.add(en);assert.equal(values.en,menuLabels.get(en)??en);assert.deepEqual(Object.keys(values).sort(),[...langs].sort());
  for(const lang of langs){const v=values[lang];assert.ok(typeof v==="string"&&v.trim()&&v.length<=500);assert.ok(!/[\x00-\x1f\x7f<>\u202a-\u202e\u2066-\u2069]/.test(v));
  for(const word of ["Telegram","Premium","TON","GRAM","USDT","USDC","NFT","CPC","UTC","{count}"])assert.equal(v.split(word).length,en.split(word).length,en+" "+lang+" "+word);
  }
@@ -30,7 +33,7 @@ const debt={
  "src/components/Layout.tsx":0,"src/components/ConnectTonButton.tsx":0,
  "src/components/ConnectTelegramButton.tsx":0,"src/components/AdsDisplay.tsx":0,
  "src/components/RouteErrorBoundary.tsx":0,"src/App.tsx":0,
- "src/pages/HomePage.tsx":0,"src/components/OffchainHomeListings.tsx":0,"src/pages/MarketplaceInfoPage.tsx":0,
+ "src/pages/HomePage.tsx":0,"src/components/MarketCategories.tsx":0,"src/components/OffchainHomeListings.tsx":0,"src/pages/MarketplaceInfoPage.tsx":0,
  "src/pages/InvitePage.tsx":0,"src/pages/TelegramLoginPage.tsx":0,
  "src/pages/MyProfilePage.tsx":0,"src/pages/ActiveSessionsPage.tsx":0,
  "src/pages/MyBidsPage.tsx":0,"src/pages/OffchainRecipientPage.tsx":0,"src/pages/OffchainIntentRecipientPage.tsx":0,"src/components/OffchainPurchaseIntent.tsx":0,
@@ -66,7 +69,10 @@ assert.ok(read("src/index.css").includes(".public-business-content")&&layout.inc
 
 // The fourth home category shares the existing search and category buttons.
 const offchainHome=read("src/components/OffchainHomeListings.tsx");
-assert.ok(home.includes('category === "offchain"')&&home.includes('onClick={() => selectCategory(category.type)}')&&home.includes("offchainSelected ? (")&&home.includes("<OffchainHomeListings"));
+const categories=read("src/components/MarketCategories.tsx");
+assert.ok(home.includes('category === "offchain"')&&home.includes("offchainSelected ? (")&&home.includes("<OffchainHomeListings"));
+assert.match(home,/<MarketCategories\b[^>]*\bselectCategory=\{selectCategory\}/);
+assert.ok(categories.includes('type:"offchain"')&&categories.includes('onClick={() => selectCategory(category.type)}'));
 assert.ok(home.includes("marketQuery = offchainSelected ? searchQuery")&&home.includes("unifiedOffchainCatalog(")&&home.includes("offchainTotal")&&home.includes("marketPageFromSnapshot(")&&!home.includes('to="/channels"'));
 assert.ok(offchainHome.includes("items.map(item=>")&&offchainHome.includes("item.source===\"customer\"?")&&!offchainHome.includes("ManualOffchainDisplay")&&offchainHome.includes("<table")&&offchainHome.includes('"/channels/"+encodeURIComponent(item.chat_id)'));
 assert.ok(app.includes('<Route path="/channels" element={<Navigate to="/?category=offchain" replace/>}/>')&&app.includes('path="/channels/:chatId"'));
