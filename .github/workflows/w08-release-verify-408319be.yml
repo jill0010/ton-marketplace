@@ -1,0 +1,1126 @@
+# W08 exact-tree temporary validation control; never include in formal release.
+name: W08 one-time exact-tree verification
+'on':
+  push:
+    branches:
+    - work/w08-release-verify-408319be
+    paths:
+    - .github/workflows/w08-release-verify-408319be.yml
+permissions:
+  contents: read
+concurrency:
+  group: w08-release-verify-408319be
+  cancel-in-progress: false
+jobs:
+  binding:
+    name: Exact release and control-tree binding
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      release_sha: ${{ steps.bind.outputs.release_sha }}
+    steps:
+    - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      with:
+        persist-credentials: false
+        fetch-depth: 3
+    - name: Bind parent release tree and one added control file
+      shell: bash
+      working-directory: .
+      run: |
+        set -euo pipefail
+        test "$GITHUB_REF" = "refs/heads/work/w08-release-verify-408319be"
+        test "$GITHUB_EVENT_NAME" = push
+        test "$(jq -r '.before' "$GITHUB_EVENT_PATH")" = "$RELEASE_SHA"
+        test "$(jq -r '.after' "$GITHUB_EVENT_PATH")" = "$GITHUB_SHA"
+        test "$(jq -r '.ref' "$GITHUB_EVENT_PATH")" = "$GITHUB_REF"
+        test "$(jq -r '.created' "$GITHUB_EVENT_PATH")" = false
+        test "$(jq -r '.deleted' "$GITHUB_EVENT_PATH")" = false
+        test "$(jq -r '.forced' "$GITHUB_EVENT_PATH")" = false
+        test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+        test "$(git show -s --format=%P HEAD)" = "$RELEASE_SHA"
+        test "$(git rev-parse "$RELEASE_SHA^{tree}")" = "408319be830877803fb52dab6af5b70f5fed74ef"
+        test "$(git show -s --format=%P "$RELEASE_SHA")" = "4d9f496f15821e6bc50c2400d597eaa4d43db569"
+        test "$(git ls-tree --full-tree -r --name-only "$RELEASE_SHA" | wc -l)" -eq 2102
+        test "$(git diff --name-status "$RELEASE_SHA" HEAD)" = "$(printf 'A\t.github/workflows/w08-release-verify-408319be.yml')"
+        git show -s --format='control=%H control_tree=%T parent=%P' HEAD
+        git show -s --format='release=%H release_tree=%T parent=%P' "$RELEASE_SHA"
+        printf 'release_sha=%s\n' "$RELEASE_SHA" >> "$GITHUB_OUTPUT"
+      env:
+        RELEASE_SHA: ${{ github.event.before }}
+      id: bind
+  build:
+    name: TypeScript and Vite production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+    - name: Checkout
+      uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      with:
+        persist-credentials: false
+        ref: ${{ needs.binding.outputs.release_sha }}
+    - name: Assert tested commit and exact release tree
+      shell: bash
+      working-directory: .
+      run: |
+        set -euo pipefail
+        test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+        test "$(git rev-parse HEAD^{tree})" = "408319be830877803fb52dab6af5b70f5fed74ef"
+        test "$(git ls-tree --full-tree -r --name-only HEAD | wc -l)" -eq 2102
+        git show -s --format='tested_commit=%H tested_tree=%T' HEAD
+      env:
+        RELEASE_SHA: ${{ needs.binding.outputs.release_sha }}
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: 22.23.4
+        cache: npm
+    - name: Install pinned Deno from npm registry
+      shell: bash
+      run: |
+        set -euo pipefail
+        # GitHub Release downloads used by setup-deno repeatedly return HTTP 504.
+        # The npm distribution supplies a platform-specific Deno binary.
+        for attempt in 1 2 3; do
+          if npm install --global --no-audit --no-fund deno@2.6.4; then
+            break
+          fi
+          if [ "$attempt" -eq 3 ]; then
+            echo "::error::Pinned Deno installation failed after three attempts"
+            exit 1
+          fi
+          sleep $((attempt * 10))
+        done
+        deno --version
+        test "$(deno --version | head -n 1)" = "deno 2.6.4 (stable, release, x86_64-unknown-linux-gnu)" || deno --version | head -n 1 | grep -Eq '^deno 2\\.6\\.4([[:space:]]|$)'
+    - name: Prepare pinned disposable PostgreSQL image
+      shell: bash
+      run: |
+        set -euo pipefail
+        # Docker Official Image postgres:17-alpine (linux/amd64).
+        # Source: docker-library/repo-info, repos/postgres/remote/17-alpine.md.
+        # All mirrors must provide the same content, never a floating substitute.
+        digest=sha256:a14efa697bb582f59212a4f2005ba9429e8d5d1211c0473420c5355b81413006
+        local_tag=postgres-ci-pinned:17-alpine
+        ready=false
+        for registry in public.ecr.aws/docker/library/postgres mirror.gcr.io/library/postgres docker.io/library/postgres; do
+          image="$registry@$digest"
+          if timeout 120s docker pull --platform linux/amd64 "$image"; then
+            # The pinned manifest digest is invariant across Docker image stores.
+            # Classic and containerd stores may report config vs manifest as Id.
+            actual_id="$(docker image inspect --format '{{.Id}}' "$image")"
+            platform="$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")"
+            echo "PostgreSQL image: $actual_id ($platform)"
+            if [ "$platform" != linux/amd64 ] || ! docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image" | grep -Fqx "$registry@$digest"; then
+              echo "::warning::Pinned manifest or platform mismatch from $registry"
+              continue
+            fi
+            docker tag "$image" "$local_tag"
+            ready=true
+            break
+          fi
+          echo "::warning::Pinned PostgreSQL image unavailable from $registry"
+        done
+        if [ "$ready" != true ]; then
+          echo "::error::Cannot acquire verified PostgreSQL fixture image from official distribution channels"
+          exit 1
+        fi
+        docker run --rm --pull=never "$local_tag" postgres --version | grep -E '^postgres \(PostgreSQL\) 17\.'
+    - name: Verify wallet-only admin session admission in disposable PostgreSQL
+      shell: bash
+      run: |
+        set -euo pipefail
+        DB="admin-wallet-only-ci-$GITHUB_RUN_ID"
+        docker run -d --network none --pull=never --name "$DB" -e POSTGRES_HOST_AUTH_METHOD=trust postgres-ci-pinned:17-alpine >/dev/null
+        trap 'docker rm -f "$DB" >/dev/null' EXIT
+        ready=false
+        for i in $(seq 1 90); do
+          if docker exec "$DB" pg_isready -h 127.0.0.1 -U postgres -d postgres >/dev/null 2>&1 && docker exec "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 -Atqc 'select 1' >/dev/null 2>&1; then ready=true; break; fi
+          sleep 1
+        done
+        test "$ready" = true
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 <<'SQL'
+        create role anon;
+        create role authenticated;
+        create role service_role bypassrls;
+        create schema auth;
+        create table auth.sessions(id uuid primary key,user_id uuid not null);
+        create function auth.jwt() returns jsonb language sql stable as $jwt$ select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb $jwt$;
+        create function auth.uid() returns uuid language sql stable as $uid$ select nullif(auth.jwt()->>'sub','')::uuid $uid$;
+        grant usage on schema auth to authenticated, service_role;
+        SQL
+        # Actual core auth SQL; omit only the unrelated business RPC rewrite
+        # from the fast-session migration in this focused, disposable fixture.
+        for f in v4-admin-center v4-admin-center-formal-mfa v4-admin-center-session-ux v4-admin-center-wallet-login; do
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < "supabase/operations/$f.sql"
+        done
+        python3 - <<'PY'
+        from pathlib import Path
+        p = Path("supabase/operations/v4-admin-center-fast-session.sql")
+        s = p.read_text()
+        a = s.index("DO $upgrade$")
+        b = s.index("END $upgrade$;", a) + len("END $upgrade$;")
+        Path("/tmp/admin-fast-core.sql").write_text(s[:a] + s[b:])
+        PY
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < /tmp/admin-fast-core.sql
+        for f in v4-admin-center-wallet-login.test v4-admin-center-wallet-step v4-admin-center-wallet-step-audit-fix v4-admin-center-wallet-step.test v4-admin-center-wallet-only v4-admin-center-wallet-only.test v4-admin-center-employee-activation v4-admin-center-employee-activation.test v4-admin-center-legacy-root-access v4-admin-center-legacy-root.fixture v4-admin-center-legacy-root-rls v4-admin-center-legacy-root.test; do
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < "supabase/operations/$f.sql"
+        done
+    - name: Verify Ads schema and billing in disposable PostgreSQL
+      shell: bash
+      run: |
+        set -euo pipefail
+        DB="ads-ci-$GITHUB_RUN_ID"
+        docker run -d --network none --pull=never --name "$DB" -e POSTGRES_HOST_AUTH_METHOD=trust postgres-ci-pinned:17-alpine >/dev/null
+        trap 'docker rm -f "$DB" >/dev/null' EXIT
+        # The image's initialization server only listens on a Unix socket.
+        # Wait for the final TCP listener, not the transient bootstrap server.
+        ready=false
+        for i in $(seq 1 90); do
+          if docker exec "$DB" pg_isready -h 127.0.0.1 -U postgres -d postgres >/dev/null 2>&1 &&
+             docker exec "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 -Atqc 'select 1' >/dev/null 2>&1; then
+            ready=true
+            break
+          fi
+          if [ "$(docker inspect -f '{{.State.Running}}' "$DB")" != true ]; then
+            docker logs "$DB"
+            exit 1
+          fi
+          sleep 1
+        done
+        if [ "$ready" != true ]; then
+          docker logs "$DB"
+          echo "::error::PostgreSQL final TCP server did not become ready"
+          exit 1
+        fi
+        docker exec "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 -c 'create role anon; create role authenticated; create role service_role bypassrls;'
+        bash -n supabase/operations/prepare-v4-ads-install.sh
+        bash supabase/operations/prepare-v4-ads-install.sh > "$RUNNER_TEMP/v4-ads-install.sql"
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/v4-ads-install.sql"
+        # A second installation must fail without replacing the existing ledger.
+        if docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/v4-ads-install.sql"; then
+          echo "::error::Ads installation unexpectedly accepted an existing schema"
+          exit 1
+        fi
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-commerce.test.sql
+        bash -n supabase/operations/prepare-v4-ads-upgrade.sh
+        bash supabase/operations/prepare-v4-ads-upgrade.sh > "$RUNNER_TEMP/v4-ads-upgrade.sql"
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/v4-ads-upgrade.sql"
+        if docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/v4-ads-upgrade.sql"; then
+          echo "::error::Ads upgrade unexpectedly accepted a second execution"
+          exit 1
+        fi
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-moderation.test.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-moderation-external.test.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-moderation-decisions.test.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-moderation-images.test.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-campaign-dedup.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-campaign-dedup.test.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-moderation-gif.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-moderation-gif.test.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-media-policy.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-media-policy.test.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-moderation-compensation.test.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-fixed-acceptance.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-fixed-acceptance.test.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-media-rates.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-global-pool.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-delivery-policy.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-delivery-policy.test.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-guest.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-localization.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-guest-release.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-media-rates.test.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-mobile-delivery.test.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-account-penalties.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-account-penalties.test.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-curated-media.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-curated-media.test.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-telegram-login.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-telegram-login.test.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-telegram-login-profile.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-telegram-login-profile.test.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-telegram-login-avatar.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-telegram-login-photo-url.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-telegram-login-photo-url.test.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-deposit-acceptance.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-deposit-acceptance.test.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-deposit-acceptance-replacement.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-deposit-acceptance-replacement.test.sql
+    - name: Verify Premium fast payment database policy in disposable PostgreSQL
+      shell: bash
+      run: |
+        set -euo pipefail
+        DB="premium-fast-ci-$GITHUB_RUN_ID"
+        docker run -d --network none --pull=never --name "$DB" -e POSTGRES_HOST_AUTH_METHOD=trust postgres-ci-pinned:17-alpine >/dev/null
+        trap 'docker rm -f "$DB" >/dev/null' EXIT
+        ready=false
+        for i in $(seq 1 90); do
+          if docker exec "$DB" pg_isready -h 127.0.0.1 -U postgres -d postgres >/dev/null 2>&1; then ready=true; break; fi
+          sleep 1
+        done
+        test "$ready" = true
+        for f in v4-premium-fast-payment.fixture v4-premium-stablecoin v4-premium-evm-promotion v4-premium-fast-payment v4-premium-fast-payment.test v4-premium-ton-only-new-business.fixture v4-premium-ton-only-new-business v4-premium-ton-only-new-business.test; do
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < "supabase/operations/$f.sql"
+        done
+    - name: Verify Ads validation and Edge Function
+      run: |
+        deno test --config supabase/functions/deno.json supabase/functions/_shared/v4-ads-policy.test.ts
+        deno test --config supabase/functions/deno.json supabase/functions/v4-telegram-login/pkce.test.ts supabase/functions/v4-telegram-login/avatar.test.ts supabase/functions/v4-telegram-login/photo-url.test.ts
+        deno check --config supabase/functions/deno.json supabase/functions/v4-telegram-login/index.ts supabase/functions/v4-ops-telegram-login/index.ts supabase/functions/v4-ops-nft-lookup/index.ts supabase/functions/v4-customer-mini-app/index.ts
+        deno test --config supabase/functions/deno.json supabase/functions/v4-ops-nft-lookup/policy.test.ts supabase/functions/v4-ops-nft-lookup/detail.test.ts
+        deno check --config supabase/functions/deno.json supabase/functions/v4-ads/index.ts supabase/functions/v4-ads-finality/index.ts supabase/functions/v4-ads-moderation-worker/index.ts
+        deno test --config supabase/functions/deno.json supabase/functions/_shared/v4-ads-external-policy.test.ts supabase/functions/_shared/v4-ads-image-policy.test.ts supabase/functions/_shared/v4-ads-local-media.test.ts
+        node --check contracts/marketplace/scripts/v4-ads-moderation-trigger.mjs
+    - name: Verify private V4 negotiation consent policy
+      run: |
+        deno test --config supabase/functions/deno.json supabase/functions/_shared/v4-negotiation-policy.test.ts
+        deno check --config supabase/functions/deno.json supabase/functions/v4-negotiation/index.ts supabase/functions/v4-negotiation-finality/index.ts
+        node --check contracts/marketplace/scripts/v4-negotiation-proof.mjs
+    - name: Verify V4 automatic Oracle rate policy
+      run: |
+        deno test --config supabase/functions/deno.json supabase/functions/_shared/v4-auto-rate-policy.test.ts supabase/functions/_shared/v4-signed-anchor.test.ts
+        deno check --config supabase/functions/deno.json supabase/functions/v4-auto-rate/index.ts supabase/functions/v4-ops-wallet-verify/index.ts
+        node --check contracts/marketplace/scripts/v4-auto-rate-trigger.mjs
+    - name: Verify channel administrator access and audit in disposable PostgreSQL
+      shell: bash
+      run: |
+        set -euo pipefail
+        DB="channel-admin-ci-$GITHUB_RUN_ID"
+        docker run -d --network none --pull=never --name "$DB" -e POSTGRES_HOST_AUTH_METHOD=trust postgres-ci-pinned:17-alpine >/dev/null
+        trap 'docker rm -f "$DB" >/dev/null' EXIT
+        ready=false
+        for i in $(seq 1 90); do
+          if docker exec "$DB" pg_isready -h 127.0.0.1 -U postgres -d postgres >/dev/null 2>&1; then ready=true; break; fi
+          sleep 1
+        done
+        test "$ready" = true
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 <<'SQL'
+        create role anon;
+        create role authenticated;
+        create role service_role bypassrls;
+        create schema auth;
+        grant usage on schema auth to authenticated;
+        create function auth.uid() returns uuid language sql stable as $auth_uid$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $auth_uid$;
+        create function auth.jwt() returns jsonb language sql stable as $auth_jwt$ select coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb,'{}'::jsonb) $auth_jwt$;
+        CREATE FUNCTION public.get_current_ton_wallet_identity(uuid) RETURNS TABLE(wallet_address text,network text,proof_expires_at timestamptz) LANGUAGE sql AS 'SELECT NULL::text,NULL::text,NULL::timestamptz WHERE false';
+        SQL
+        for f in v4-telegram-login v4-offchain-channels v4-offchain-orders v4-offchain-delivery v4-offchain-testnet-pilot v4-offchain-testnet-payments v4-offchain-testnet-settlements v4-offchain-auto-observer v4-offchain-testnet-cancel v4-offchain-testnet-refunds v4-offchain-testnet-cancel-role v4-offchain-admin v4-offchain-admin.test v4-offchain-admin-controls v4-offchain-admin-controls.test v4-offchain-admin-appeals v4-offchain-admin-appeals.test v4-offchain-admin-reputation v4-offchain-admin-reputation.test v4-offchain-admin-trade v4-offchain-admin-trade.test v4-offchain-admin-execution v4-offchain-admin-execution.test v4-offchain-admin-arbitration v4-offchain-admin-arbitration.test v4-offchain-admin-agreements v4-offchain-admin-agreements.test v4-offchain-admin-timeout v4-offchain-admin-timeout.test v4-offchain-admin-v2-payment v4-offchain-admin-v2-payment.test v4-offchain-admin-v2-resolution v4-offchain-admin-v2-resolution.test v4-offchain-admin-v2-observer v4-offchain-admin-v2-observer.test; do
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < "supabase/operations/$f.sql"
+        done
+
+        for f in v4-offchain-wallet-accounts.fixture v4-offchain-wallet-accounts v4-offchain-wallet-accounts.test v4-offchain-native-import v4-offchain-native-import.test v4-offchain-native-import-policy v4-offchain-native-import-policy.test v4-offchain-group-trade v4-offchain-group-trade.test v4-offchain-listing-observer-policy v4-offchain-listing-observer-policy.test; do
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < "supabase/operations/$f.sql"
+        done
+
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-reservation-p2.test.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-purchase-intents.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-purchase-intents.test.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-admission-registry.sql
+        # Disposable auth.sessions shape only; no production auth modifications.
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 -c 'create table auth.sessions(id uuid primary key,user_id uuid not null,not_after timestamptz)'
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-payment-eligibility.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-payment-eligibility.test.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-signing-jobs.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-signing-jobs.test.sql
+        bash scripts/check-offchain-signing-job-parallel.sh "$DB"
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-payment-attempts.sql
+        bash scripts/check-offchain-payment-attempt-parallel.sh "$DB"
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-chain-evidence.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-chain-evidence.test.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-order-candidate.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-order-candidate.test.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-order-candidate-delivery.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-order-candidate-delivery.test.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-order-candidate-recovery.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-order-candidate-recovery.test.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-order-candidate-security.test.sql
+        bash scripts/check-offchain-chain-evidence-parallel.sh "$DB"
+        bash scripts/check-offchain-order-candidate-parallel.sh "$DB"
+        bash scripts/check-offchain-candidate-cancel-parallel.sh "$DB"
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-order-candidate-role-boundary.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-order-candidate-role-boundary.test.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-order-candidate-final-security.test.sql
+        bash scripts/check-offchain-candidate-quarantine-parallel.sh "$DB"
+        bash scripts/check-offchain-intent-parallel.sh "$DB"
+
+        # Second disposable DB models the deployed legacy schema, then runs the exact installer.
+        docker exec "$DB" createdb -h 127.0.0.1 -U postgres group_install
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d group_install -X -v ON_ERROR_STOP=1 <<'SQL'
+        create schema auth;
+        grant usage on schema auth to authenticated;
+        create function auth.uid() returns uuid language sql stable as $auth_uid$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $auth_uid$;
+        create function auth.jwt() returns jsonb language sql stable as $auth_jwt$ select coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb,'{}'::jsonb) $auth_jwt$;
+        CREATE FUNCTION public.get_current_ton_wallet_identity(uuid) RETURNS TABLE(wallet_address text,network text,proof_expires_at timestamptz) LANGUAGE sql AS 'SELECT NULL::text,NULL::text,NULL::timestamptz WHERE false';
+        SQL
+        for f in v4-telegram-login v4-offchain-channels v4-offchain-orders v4-offchain-delivery v4-offchain-testnet-pilot v4-offchain-testnet-payments v4-offchain-testnet-settlements v4-offchain-auto-observer v4-offchain-testnet-cancel v4-offchain-testnet-refunds v4-offchain-testnet-cancel-role v4-offchain-wallet-accounts.fixture v4-offchain-wallet-accounts v4-offchain-native-import v4-offchain-native-import-policy v4-offchain-group-trade v4-offchain-admin-unified-root.fixture; do
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d group_install -X -v ON_ERROR_STOP=1 < "supabase/operations/$f.sql"
+        done
+        node scripts/prepare-v4-offchain-admin-install.mjs | docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d group_install -X -v ON_ERROR_STOP=1
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d group_install -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-admin-unified-root.test.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d group_install -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-admin-upload.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d group_install -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-admin-upload.test.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d group_install -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-admin-upload-manual.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d group_install -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-admin-upload-manual.test.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d group_install -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-admin-upload-unified.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d group_install -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-admin-upload-detail.sql
+        docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d group_install -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-admin-upload-unified.test.sql
+    - name: Verify isolated public listing observer
+      run: node --test contracts/marketplace/scripts/freegment-listing-observer.test.mjs
+    - name: Verify public chat ownership and safe delivery
+      run: |
+        deno test --config supabase/functions/deno.json supabase/functions/v4-telegram-login/offchain-channel_test.ts supabase/functions/v4-telegram-login/offchain-listing_test.ts supabase/functions/v4-offchain-delivery/delivery.test.ts supabase/functions/v4-offchain-observer/credential.test.ts supabase/functions/v4-offchain-observer/public-chat-info.test.ts supabase/functions/v4-telegram-login/purchase-intent.test.ts supabase/functions/v4-telegram-login/payment-eligibility.test.ts supabase/functions/v4-telegram-login/payment-attempt-recovery.test.ts supabase/functions/v4-telegram-login/payment-fixture-claim.test.ts supabase/functions/v4-telegram-login/test-wallet-proof.test.ts
+        deno check --config supabase/functions/deno.json supabase/functions/v4-telegram-login/index.ts supabase/functions/v4-offchain-observer/index.ts supabase/functions/v4-offchain-delivery/index.ts supabase/functions/v4-offchain-catalog/index.ts
+    - name: Install locked dependencies
+      run: npm ci
+    - name: Test negotiation observer locator and proof boundary
+      run: node --test contracts/marketplace/scripts/v4-negotiation-observer.test.mjs contracts/marketplace/scripts/v4-ads-deposit-observer.test.mjs contracts/marketplace/scripts/freegment-translation.test.mjs
+    - name: Audit production dependencies
+      run: npm audit --omit=dev --audit-level=moderate
+    - name: Verify Marketplace V2 customer purchase remains gated
+      run: node scripts/check-marketplace-v2-customer-purchase-policy.mjs
+    - name: Verify Marketplace V2 order mirror truthfulness
+      run: node scripts/check-marketplace-v2-order-mirror-truthfulness.mjs
+    - name: Verify Marketplace V2 processing reserve ledger schema
+      run: node scripts/check-marketplace-v2-processing-reserve-ledger.mjs
+    - name: Verify Marketplace V2 payment verifier remains read-only
+      run: node scripts/check-marketplace-v2-payment-verifier-readonly.mjs
+    - name: Test Marketplace V2 processing reserve fee reconciliation
+      run: node --test supabase/functions/_shared/marketplace-processing-reserve.test.mjs
+    - name: Type-check processing reserve preview Edge Function
+      run: deno check --config supabase/functions/deno.json supabase/functions/admin-preview-marketplace-processing-reserve/index.ts
+    - name: Test strict Marketplace V2 purchase message validation
+      run: deno test --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-buy-message.test.ts
+    - name: Type-check Marketplace V2 purchase message validator
+      run: deno check --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-buy-message.ts
+    - name: Test finalized Marketplace V2 chain observations
+      run: deno test --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-chain-observation.test.ts
+    - name: Type-check Marketplace V2 chain observation parser
+      run: deno check --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-chain-observation.ts
+    - name: Test bounded Marketplace V2 indexer pagination
+      run: deno test --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-indexer-request.test.ts
+    - name: Type-check Marketplace V2 read-only observer
+      run: deno check --config supabase/functions/deno.json supabase/functions/admin-observe-marketplace-v2/index.ts
+    - name: Test buyer wallet root transaction linkage
+      run: deno test --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-parent-transaction.test.ts
+    - name: Test Marketplace V2 order cell decoding
+      run: deno test --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-order-cell.test.ts
+    - name: Type-check Marketplace V2 order cell decoder
+      run: deno check --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-order-cell.ts
+    - name: Type-check admin payment root resolver
+      run: deno check --config supabase/functions/deno.json supabase/functions/admin-resolve-marketplace-v2-payment-root/index.ts
+    - name: Test Marketplace V2 order get-method response decoding
+      run: deno test --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-order-get-method.test.ts
+    - name: Type-check Marketplace V2 order get-method decoder
+      run: deno check --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-order-get-method.ts
+    - name: Type-check admin Marketplace V2 order inspection
+      run: deno check --config supabase/functions/deno.json supabase/functions/admin-inspect-marketplace-v2-order/index.ts
+    - name: Test Marketplace V2 payment trace and order identity verification
+      run: deno test --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-payment-verification.test.ts
+    - name: Type-check Marketplace V2 payment verification
+      run: deno check --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-payment-verification.ts
+    - name: Type-check admin Marketplace V2 payment verifier
+      run: deno check --config supabase/functions/deno.json supabase/functions/admin-verify-marketplace-v2-payment/index.ts
+    - name: Test strict V3 Testnet getter decoding
+      run: deno test --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v3-testnet-getter.test.ts
+    - name: Type-check V3 Testnet getter parser
+      run: deno check --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v3-testnet-getter.ts
+    - name: Type-check V3 Testnet read-only RPC Edge Function
+      run: deno check --config supabase/functions/deno.json supabase/functions/marketplace-v3-testnet-readonly/index.ts
+    - name: Type-check V3 Mainnet read-only RPC Edge Function
+      run: deno check --config supabase/functions/deno.json supabase/functions/marketplace-v3-mainnet-readonly/index.ts
+    - name: Test V3 Mainnet payment reconciliation without broadcasting
+      run: deno test --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v3-mainnet-payment-reconciliation.test.ts
+    - name: Test S09 mainnet VPS observation worker
+      run: node --test contracts/marketplace/scripts/v3-mainnet-order-reconciliation-worker.test.mjs
+    - name: Type-check S09 Mainnet chain order discovery Edge Function
+      run: deno check --config supabase/functions/deno.json supabase/functions/admin-index-v3-mainnet-orders/index.ts
+    - name: Type-check V3 Mainnet admin reconciliation Edge Function
+      run: deno check --config supabase/functions/deno.json supabase/functions/admin-reconcile-v3-mainnet-orders/index.ts
+    - name: Test Marketplace V3 read-only getter API consistency
+      run: node --test scripts/test-marketplace-v3-readonly-getter-contract.mjs
+    - name: Test Marketplace V3 Testnet purchase preflight (no transactions)
+      run: node --test scripts/test-marketplace-v3-preflight.mjs
+    - name: Unified V4 listing terms and receipt verification
+      run: |
+        deno test --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v4-sale-terms.test.ts
+        deno check --config supabase/functions/deno.json supabase/functions/marketplace-v2-state/index.ts supabase/functions/publish-nft-product/index.ts
+        deno test --config supabase/functions/deno.json supabase/functions/_shared/admin-product-management-policy.test.ts
+        deno check --config supabase/functions/deno.json supabase/functions/admin-product-management/index.ts supabase/functions/admin-marketplace-orders/index.ts
+    - name: V4 admin emergency policy tests and endpoint checks
+      run: |
+        deno test --config supabase/functions/deno.json supabase/functions/_shared/v4-admin-control-policy.test.ts supabase/functions/_shared/v4-admin-chain-policy.test.ts
+        deno check --config supabase/functions/deno.json supabase/functions/marketplace-v3-mainnet-purchase-intent/index.ts
+    - name: Verify Premium USDT-TON wallet payment (offline)
+      run: |
+        deno test --config supabase/functions/deno.json supabase/functions/_shared/v4-premium-ton-payment.test.ts
+        deno test --allow-env --config supabase/functions/deno.json supabase/functions/_shared/v4-premium-ton-historical-block.test.ts
+        deno test --allow-env --config supabase/functions/deno.json supabase/functions/_shared/v4-premium-fast-payment.test.ts
+        deno check --config supabase/functions/deno.json supabase/functions/v4-premium-stablecoin-observer/index.ts supabase/functions/admin-premium-order-action/index.ts supabase/functions/v4-premium-stablecoin-status/index.ts supabase/functions/verify-v4-premium-stablecoin-payment/index.ts
+        deno check --config supabase/functions/deno.json supabase/functions/create-v4-premium-stablecoin-order/index.ts supabase/functions/create-usdt-premium-order/index.ts
+    - name: Verify administrator NFT CORS and image-independent text collectibles
+      run: node --experimental-strip-types --test scripts/admin-nft-upload.test.mjs scripts/admin-offchain-upload.test.mjs
+    - name: Verify legacy admin Edge session gates
+      run: deno check --config supabase/functions/deno.json supabase/functions/admin-confirm-usdt-payment/index.ts supabase/functions/admin-complete-manual-product-delivery/index.ts supabase/functions/admin-nft-auctions-read/index.ts supabase/functions/admin-resolve-nft/index.ts supabase/functions/telegram-nft-index-sync/index.ts supabase/functions/getgems-catalog-sync/index.ts
+    - name: Verify administrator wallet session admission routing
+      run: |
+        deno test scripts/growth-workbook.test.ts
+        node --test scripts/offchain-p34-release-block.test.mjs scripts/offchain-p37-release-block.test.mjs scripts/mini-app-wallet-proof-flow.test.mjs scripts/mini-app-linked-assets-refresh.test.mjs
+        deno test scripts/ads-cpc-feedback.test.ts scripts/ads-localization.test.ts scripts/ads-guest.test.ts scripts/ads-scheduler.test.ts scripts/admin-wallet-admission.test.ts scripts/admin-support-tasks.test.ts scripts/route-chunk-recovery.test.ts scripts/language-pack-stability.test.ts scripts/username-listing-link.test.ts scripts/ads-deposit-feedback.test.ts scripts/wallet-feedback.test.ts scripts/marketplace-wallet-login.test.ts scripts/public-catalog.test.ts scripts/offchain-asset-selection.test.ts scripts/offchain-tonconnect-fixture.test.ts scripts/r5-wallet-device-session.test.ts scripts/offchain-attempt-recovery.test.ts
+    - name: Verify supplemental public UI translations and mobile mount
+      run: node scripts/check-public-ui-copy.mjs
+    - name: Build production frontend
+      run: |
+        node scripts/check-public-language-pack.mjs
+        npm run build
+    - name: Reject tracked-source or lock changes
+      shell: bash
+      working-directory: .
+      run: |
+        set -euo pipefail
+        git diff --exit-code HEAD --
+        git diff --cached --exit-code
+    needs:
+    - binding
+  deno-check:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout
+      uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      with:
+        persist-credentials: false
+        ref: ${{ needs.binding.outputs.release_sha }}
+    - name: Assert tested commit and exact release tree
+      shell: bash
+      working-directory: .
+      run: |
+        set -euo pipefail
+        test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+        test "$(git rev-parse HEAD^{tree})" = "408319be830877803fb52dab6af5b70f5fed74ef"
+        test "$(git ls-tree --full-tree -r --name-only HEAD | wc -l)" -eq 2102
+        git show -s --format='tested_commit=%H tested_tree=%T' HEAD
+      env:
+        RELEASE_SHA: ${{ needs.binding.outputs.release_sha }}
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: npm
+    - name: Install repository dependencies
+      run: npm ci
+    - name: Setup Deno
+      uses: denoland/setup-deno@v2
+      with:
+        deno-version: v2.x
+    - name: Type-check GRAM Edge Functions
+      run: |
+        deno check supabase/functions/create-gram-premium-order/index.ts
+        deno check supabase/functions/verify-gram-premium-payment/index.ts
+        deno check supabase/functions/publish-nft-product/index.ts
+        deno check supabase/functions/marketplace-v2-state/index.ts
+    - name: Preserve candidate GRAM receipt credit regression
+      shell: bash
+      working-directory: .
+      run: deno test supabase/functions/verify-gram-premium-payment/receipt-credit_test.ts
+    - name: Reject tracked-source or lock changes
+      shell: bash
+      working-directory: .
+      run: |
+        set -euo pipefail
+        git diff --exit-code HEAD --
+        git diff --cached --exit-code
+    needs:
+    - binding
+    timeout-minutes: 60
+  safety-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      with:
+        persist-credentials: false
+        ref: ${{ needs.binding.outputs.release_sha }}
+    - name: Assert tested commit and exact release tree
+      shell: bash
+      working-directory: .
+      run: |
+        set -euo pipefail
+        test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+        test "$(git rev-parse HEAD^{tree})" = "408319be830877803fb52dab6af5b70f5fed74ef"
+        test "$(git ls-tree --full-tree -r --name-only HEAD | wc -l)" -eq 2102
+        git show -s --format='tested_commit=%H tested_tree=%T' HEAD
+      env:
+        RELEASE_SHA: ${{ needs.binding.outputs.release_sha }}
+    - uses: denoland/setup-deno@v2
+      with:
+        deno-version: v2.x
+    - name: Install locked npm dependencies for Deno node resolution
+      run: npm ci --ignore-scripts
+    - name: Check manual payment functions
+      run: |
+        deno check supabase/functions/create-manual-product-order/index.ts
+        deno check supabase/functions/verify-manual-product-payment/index.ts
+    - name: Test wallet proof expiry and TON address validation
+      run: deno test --allow-env supabase/functions/verify-manual-product-payment/auth_test.ts
+    - name: Assert fail-closed payment safety
+      run: node scripts/check-manual-product-payment-safety.mjs
+    - name: Reject tracked-source or lock changes
+      shell: bash
+      working-directory: .
+      run: |
+        set -euo pipefail
+        git diff --exit-code HEAD --
+        git diff --cached --exit-code
+    needs:
+    - binding
+  concurrent-confirmation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17@sha256:a14efa697bb582f59212a4f2005ba9429e8d5d1211c0473420c5355b81413006
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+        - 127.0.0.1:5432:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+    steps:
+    - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      with:
+        persist-credentials: false
+        ref: ${{ needs.binding.outputs.release_sha }}
+    - name: Assert tested commit and exact release tree
+      shell: bash
+      working-directory: .
+      run: |
+        set -euo pipefail
+        test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+        test "$(git rev-parse HEAD^{tree})" = "408319be830877803fb52dab6af5b70f5fed74ef"
+        test "$(git ls-tree --full-tree -r --name-only HEAD | wc -l)" -eq 2102
+        git show -s --format='tested_commit=%H tested_tree=%T' HEAD
+      env:
+        RELEASE_SHA: ${{ needs.binding.outputs.release_sha }}
+    - name: Install PostgreSQL client
+      run: sudo apt-get update && sudo apt-get install -y postgresql-client
+    - name: Exercise concurrent payment confirmations
+      run: bash scripts/test-manual-payment-concurrency.sh
+    - name: Reject tracked-source or lock changes
+      shell: bash
+      working-directory: .
+      run: |
+        set -euo pipefail
+        git diff --exit-code HEAD --
+        git diff --cached --exit-code
+    needs:
+    - binding
+  audit-tests:
+    name: Wallet identity and TON Proof checks
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout
+      uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      with:
+        persist-credentials: false
+        ref: ${{ needs.binding.outputs.release_sha }}
+    - name: Assert tested commit and exact release tree
+      shell: bash
+      working-directory: .
+      run: |
+        set -euo pipefail
+        test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+        test "$(git rev-parse HEAD^{tree})" = "408319be830877803fb52dab6af5b70f5fed74ef"
+        test "$(git ls-tree --full-tree -r --name-only HEAD | wc -l)" -eq 2102
+        git show -s --format='tested_commit=%H tested_tree=%T' HEAD
+      env:
+        RELEASE_SHA: ${{ needs.binding.outputs.release_sha }}
+    - name: Setup Deno
+      uses: denoland/setup-deno@v2
+      with:
+        deno-version: v2.x
+    - name: Install repository package dependencies
+      run: deno install --config supabase/functions/deno.json
+    - name: Type-check wallet identity audit helper and CLI
+      run: deno check --config supabase/functions/deno.json scripts/audit-legacy-wallet-identities.ts supabase/functions/_shared/wallet-identity-migration.ts
+    - name: Type-check exact TON amount utility
+      run: deno check --config supabase/functions/deno.json supabase/functions/_shared/ton-amount.ts supabase/functions/_shared/ton-amount_test.ts
+    - name: Type-check shared wallet authentication
+      run: deno check --config supabase/functions/deno.json supabase/functions/_shared/auth.ts
+    - name: Type-check wallet NFT asset endpoint and selected-item listing preflight
+      run: deno check --config supabase/functions/deno.json supabase/functions/nft-wallet-assets/index.ts supabase/functions/marketplace-v2-state/index.ts
+    - name: Test full uint256 index and NFT address derivation
+      run: deno test --config supabase/functions/deno.json supabase/functions/nft-wallet-assets/shared/v3-collection-policy_test.ts
+    - name: Type-check TON Proof challenge
+      run: deno check --config supabase/functions/deno.json supabase/functions/ton-proof-challenge/index.ts
+    - name: Type-check TON Proof verifier
+      run: deno check --config supabase/functions/deno.json supabase/functions/ton-proof-verify/index.ts
+    - name: Type-check TON Proof status
+      run: deno check --config supabase/functions/deno.json supabase/functions/ton-proof-status/index.ts
+    - name: Type-check fail-closed premium order endpoint
+      run: deno check --config supabase/functions/deno.json supabase/functions/create-premium-order/index.ts
+    - name: Type-check verified-wallet marketplace order history endpoint
+      run: deno check --config supabase/functions/deno.json supabase/functions/marketplace-order-history/index.ts
+    - name: Test wallet identity audit
+      run: deno test --config supabase/functions/deno.json supabase/functions/_shared/wallet-identity-migration_test.ts
+    - name: Test exact TON amount conversion
+      run: deno test --config supabase/functions/deno.json supabase/functions/_shared/ton-amount_test.ts
+    - name: Reject tracked-source or lock changes
+      shell: bash
+      working-directory: .
+      run: |
+        set -euo pipefail
+        git diff --exit-code HEAD --
+        git diff --cached --exit-code
+    needs:
+    - binding
+    timeout-minutes: 60
+  canonical-wallet-db-tests:
+    name: Canonical wallet identity PostgreSQL integration tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17@sha256:a14efa697bb582f59212a4f2005ba9429e8d5d1211c0473420c5355b81413006
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: wallet_identity_test
+        ports:
+        - 127.0.0.1:5432:5432
+        options: --health-cmd "pg_isready -U postgres -d wallet_identity_test" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+    - name: Checkout
+      uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      with:
+        persist-credentials: false
+        ref: ${{ needs.binding.outputs.release_sha }}
+    - name: Assert tested commit and exact release tree
+      shell: bash
+      working-directory: .
+      run: |
+        set -euo pipefail
+        test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+        test "$(git rev-parse HEAD^{tree})" = "408319be830877803fb52dab6af5b70f5fed74ef"
+        test "$(git ls-tree --full-tree -r --name-only HEAD | wc -l)" -eq 2102
+        git show -s --format='tested_commit=%H tested_tree=%T' HEAD
+      env:
+        RELEASE_SHA: ${{ needs.binding.outputs.release_sha }}
+    - name: Install PostgreSQL client
+      run: |
+        sudo apt-get update
+        sudo apt-get install --yes postgresql-client
+    - name: Create minimal Supabase schema fixture
+      env:
+        PGPASSWORD: postgres
+      run: |
+        psql --host 127.0.0.1 --username postgres --dbname wallet_identity_test --set ON_ERROR_STOP=1 --file supabase/tests/canonical-wallet-identity-bootstrap.sql
+    - name: Apply canonical wallet identity migration to disposable database
+      env:
+        PGPASSWORD: postgres
+      run: |
+        psql --host 127.0.0.1 --username postgres --dbname wallet_identity_test --set ON_ERROR_STOP=1 --file supabase/migrations/20261103152324_add_canonical_ton_wallet_identity.sql
+    - name: Apply TON Proof expiry migration to disposable database
+      env:
+        PGPASSWORD: postgres
+      run: |
+        psql --host 127.0.0.1 --username postgres --dbname wallet_identity_test --set ON_ERROR_STOP=1 --file supabase/migrations/20261103152830_return_wallet_proof_expiry_in_identity_lookup.sql
+    - name: Apply marketplace purchase and settlement ledger migration
+      env:
+        PGPASSWORD: postgres
+      run: |
+        psql --host 127.0.0.1 --username postgres --dbname wallet_identity_test --set ON_ERROR_STOP=1 --file supabase/migrations/20261103154323_add_ton_marketplace_purchase_settlement_ledger.sql
+    - name: Test marketplace ledger RLS, 97/3 arithmetic, and idempotency constraints
+      env:
+        PGPASSWORD: postgres
+      run: |
+        psql --host 127.0.0.1 --username postgres --dbname wallet_identity_test --set ON_ERROR_STOP=1 --file supabase/tests/marketplace-purchase-ledger.test.sql
+    - name: Test identity uniqueness, multi-session binding, replay protection and ACLs
+      env:
+        PGPASSWORD: postgres
+      run: |
+        psql --host 127.0.0.1 --username postgres --dbname wallet_identity_test --set ON_ERROR_STOP=1 --file supabase/tests/canonical-wallet-identity.test.sql
+    - name: Reject tracked-source or lock changes
+      shell: bash
+      working-directory: .
+      run: |
+        set -euo pipefail
+        git diff --exit-code HEAD --
+        git diff --cached --exit-code
+    needs:
+    - binding
+    timeout-minutes: 60
+  test:
+    name: Test isolated reserve refund prototype
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - name: Checkout
+      uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      with:
+        persist-credentials: false
+        ref: ${{ needs.binding.outputs.release_sha }}
+    - name: Assert tested commit and exact release tree
+      shell: bash
+      working-directory: .
+      run: |
+        set -euo pipefail
+        test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+        test "$(git rev-parse HEAD^{tree})" = "408319be830877803fb52dab6af5b70f5fed74ef"
+        test "$(git ls-tree --full-tree -r --name-only HEAD | wc -l)" -eq 2102
+        git show -s --format='tested_commit=%H tested_tree=%T' HEAD
+      env:
+        RELEASE_SHA: ${{ needs.binding.outputs.release_sha }}
+    - name: Set up Node
+      uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+      with:
+        node-version: '22'
+    - name: Install locked dependencies
+      run: npm ci --ignore-scripts
+    - name: Run reserve-refund regression tests
+      run: node --test contracts/marketplace/scripts/v3-security-release-evidence.test.mjs contracts/marketplace/scripts/check-v3-testnet-live-readiness.test.mjs contracts/marketplace/experiments/v3-liability-idempotency.test.mjs contracts/marketplace/experiments/reserve-refund-model.test.mjs contracts/marketplace/scripts/check-v3-mainnet-release-readiness.test.mjs contracts/marketplace/experiments/v3-refund-reconciliation.test.mjs contracts/marketplace/experiments/v3-toncenter-readonly.test.mjs contracts/marketplace/experiments/v3-toncenter-candidates.test.mjs contracts/marketplace/experiments/v3-refund-inspector.test.mjs contracts/marketplace/experiments/v3-refund-body-decoder.test.mjs contracts/marketplace/experiments/v3-refund-message-matcher.test.mjs contracts/marketplace/experiments/v3-refund-recipient-correlation.test.mjs contracts/marketplace/experiments/v3-refund-bounce-candidates.test.mjs contracts/marketplace/experiments/v3-refund-bounce-correlation.test.mjs contracts/marketplace/experiments/v3-refund-settlement-audit.test.mjs
+        contracts/marketplace/experiments/v3-refund-rich-bounce-body.test.mjs contracts/marketplace/experiments/v3-reserve-conservation.test.mjs contracts/marketplace/experiments/v3-refund-release-gate.test.mjs contracts/marketplace/experiments/v3-refund-invariants.test.mjs
+    - name: Reject tracked-source or lock changes
+      shell: bash
+      working-directory: .
+      run: |
+        set -euo pipefail
+        git diff --exit-code HEAD --
+        git diff --cached --exit-code
+    needs:
+    - binding
+  scope:
+    name: Determine conservative development test scope
+    runs-on: ubuntu-latest
+    outputs:
+      mode: ${{ steps.scope.outputs.mode }}
+    steps:
+    - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      with:
+        persist-credentials: false
+        fetch-depth: 2
+        ref: ${{ needs.binding.outputs.release_sha }}
+    - name: Assert tested commit and exact release tree
+      shell: bash
+      working-directory: .
+      run: |
+        set -euo pipefail
+        test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+        test "$(git rev-parse HEAD^{tree})" = "408319be830877803fb52dab6af5b70f5fed74ef"
+        test "$(git ls-tree --full-tree -r --name-only HEAD | wc -l)" -eq 2102
+        git show -s --format='tested_commit=%H tested_tree=%T' HEAD
+      env:
+        RELEASE_SHA: ${{ needs.binding.outputs.release_sha }}
+    - id: scope
+      run: node scripts/ci-change-scope.mjs
+    - name: Require full auction scope
+      shell: bash
+      working-directory: .
+      run: test "$MODE" = full
+      env:
+        MODE: ${{ steps.scope.outputs.mode }}
+    - name: Reject tracked-source or lock changes
+      shell: bash
+      working-directory: .
+      run: |
+        set -euo pipefail
+        git diff --exit-code HEAD --
+        git diff --cached --exit-code
+    needs:
+    - binding
+    timeout-minutes: 60
+  emulator:
+    needs:
+    - binding
+    - scope
+    if: needs.scope.outputs.mode != 'focused'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: contracts/marketplace
+    steps:
+    - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      with:
+        persist-credentials: false
+        ref: ${{ needs.binding.outputs.release_sha }}
+    - name: Assert tested commit and exact release tree
+      shell: bash
+      working-directory: .
+      run: |
+        set -euo pipefail
+        test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+        test "$(git rev-parse HEAD^{tree})" = "408319be830877803fb52dab6af5b70f5fed74ef"
+        test "$(git ls-tree --full-tree -r --name-only HEAD | wc -l)" -eq 2102
+        git show -s --format='tested_commit=%H tested_tree=%T' HEAD
+      env:
+        RELEASE_SHA: ${{ needs.binding.outputs.release_sha }}
+    - uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+    - run: npm ci --ignore-scripts
+      working-directory: .
+    - name: W08 additional mainnet workflow policy
+      shell: bash
+      working-directory: contracts/marketplace
+      run: sudo unshare --net -- runuser -u "$(id -un)" -- env -i PATH="$PATH" HOME="$HOME" CI=true node scripts/check-mainnet-workflow-safety.mjs
+    - name: W08 additional Fragment Item code policy
+      shell: bash
+      working-directory: contracts/marketplace
+      run: sudo unshare --net -- runuser -u "$(id -un)" -- env -i PATH="$PATH" HOME="$HOME" CI=true node scripts/check-fragment-item-code-policy.mjs
+    - name: W08 additional channel admission release gate
+      shell: bash
+      working-directory: contracts/marketplace
+      run: sudo unshare --net -- runuser -u "$(id -un)" -- env -i PATH="$PATH" HOME="$HOME" CI=true node --test scripts/channel-admission-release-gate.test.mjs
+    - name: W08 additional V3 release must remain blocked
+      shell: bash
+      working-directory: contracts/marketplace
+      run: |
+        set -euo pipefail
+        set +e
+        sudo unshare --net -- runuser -u "$(id -un)" -- env -i PATH="$PATH" HOME="$HOME" CI=true node scripts/check-v3-mainnet-release-readiness.mjs > "$RUNNER_TEMP/w08-v3-release-denial.log" 2>&1
+        rc=$?
+        set -e
+        cat "$RUNNER_TEMP/w08-v3-release-denial.log"
+        test "$rc" -eq 1
+        grep -Fq 'MAINNET RELEASE BLOCKED:' "$RUNNER_TEMP/w08-v3-release-denial.log"
+        grep -Fq 'No transactions sent.' "$RUNNER_TEMP/w08-v3-release-denial.log"
+    - name: W08 additional four mocked Bot regressions
+      shell: bash
+      working-directory: contracts/marketplace
+      run: sudo unshare --net -- runuser -u "$(id -un)" -- env -i PATH="$PATH" HOME="$HOME" CI=true node --test scripts/freegment-customer-poll.test.mjs scripts/freegment-ops-bots.test.mjs scripts/freegment-smart-menu.test.mjs scripts/freegment-native-chat.test.mjs
+    - run: node --test scripts/nft-auction-integration.test.mjs scripts/nft-auction-observer.test.mjs scripts/nft-auction-live.test.mjs scripts/nft-auction-executor.test.mjs scripts/nft-auction-business.test.mjs scripts/nft-auction-broadcast.test.mjs scripts/nft-auction-pilot.test.mjs scripts/nft-auction-pilot-draft.test.mjs scripts/nft-auction-enroll.test.mjs scripts/nft-auction-deployment.test.mjs scripts/nft-auction-manual-bid.test.mjs scripts/nft-auction-refund-once.test.mjs scripts/nft-auction-live-receipts.test.mjs scripts/nft-auction-closing.test.mjs scripts/nft-auction-closing-once.test.mjs scripts/nft-auction-wallet.test.mjs scripts/nft-auction-customer-alerts.test.mjs scripts/nft-auction-review.test.mjs scripts/nft-auction-runtime.test.mjs
+    - run: npm run build
+      working-directory: .
+    - run: node scripts/check-opcode-registry.mjs
+    - run: |
+        for f in scripts/nft-auction-stage.sh scripts/nft-auction-stage-signers.sh scripts/nft-auction-runtime-permissions.sh scripts/nft-auction-runtime-permissions.test.sh scripts/nft-auction-stage-business.sh scripts/nft-auction-schema-bundle.sh; do bash -n "$f"; done
+        sudo env PATH="$PATH" bash scripts/nft-auction-runtime-permissions.test.sh
+    - run: acton build
+    - name: W08 additional compiled admission fixture crosscheck and emulator assertion
+      shell: bash
+      working-directory: contracts/marketplace
+      run: |
+        sudo unshare --net -- runuser -u "$(id -un)" -- env -i PATH="$PATH" HOME="$HOME" CI=true RUNNER_TEMP="$RUNNER_TEMP" ADMISSION_FIXTURE_SELLER="$ADMISSION_FIXTURE_SELLER" ADMISSION_FIXTURE_BUYER="$ADMISSION_FIXTURE_BUYER" bash -s <<'W08_FIXTURE'
+        set -euo pipefail
+        trap 'rm -f tests/channel-admission-node-generated.test.tolk' EXIT
+        test ! -e wallets.toml
+        acton script scripts/channel-admission-registry-fixture.tolk > "$RUNNER_TEMP/admission-registry-fixture.log"
+        node scripts/channel-admission-registry-crosscheck.mjs "$RUNNER_TEMP/admission-registry-fixture.log"
+        test -f tests/channel-admission-node-generated.test.tolk
+        acton test --backtrace full | tee "$RUNNER_TEMP/admission-full-test.log"
+        grep -Fq '✓ Node assembled admission payment payload executes on compiled contract' "$RUNNER_TEMP/admission-full-test.log"
+        W08_FIXTURE
+      env:
+        ADMISSION_FIXTURE_SELLER: 0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu
+        ADMISSION_FIXTURE_BUYER: 0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0
+    - run: acton script scripts/nft-auction-code-hashes.tolk
+    - run: acton script scripts/nft-auction-manual-bid.tolk
+    - run: acton script scripts/nft-auction-submit.tolk
+    - run: acton test --backtrace full
+    - run: node --test scripts/nft-auction-factory.test.mjs scripts/nft-auction-mainnet-listing.test.mjs
+    - run: bash scripts/nft-auction-factory-emulation.sh
+    - name: Reject tracked-source or lock changes
+      shell: bash
+      working-directory: .
+      run: |
+        set -euo pipefail
+        git diff --exit-code HEAD --
+        git diff --cached --exit-code
+    timeout-minutes: 60
+  database:
+    needs:
+    - binding
+    - scope
+    if: needs.scope.outputs.mode != 'focused'
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      with:
+        persist-credentials: false
+        ref: ${{ needs.binding.outputs.release_sha }}
+    - name: Assert tested commit and exact release tree
+      shell: bash
+      working-directory: .
+      run: |
+        set -euo pipefail
+        test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+        test "$(git rev-parse HEAD^{tree})" = "408319be830877803fb52dab6af5b70f5fed74ef"
+        test "$(git ls-tree --full-tree -r --name-only HEAD | wc -l)" -eq 2102
+        git show -s --format='tested_commit=%H tested_tree=%T' HEAD
+      env:
+        RELEASE_SHA: ${{ needs.binding.outputs.release_sha }}
+    - name: Run isolated PostgreSQL 16 auction regression
+      shell: bash
+      run: |
+        set -euo pipefail
+        sudo systemctl start postgresql.service
+        server_version="$(sudo -u postgres psql -X -v ON_ERROR_STOP=1 -Atqc 'show server_version_num')"
+        if [[ ! "$server_version" =~ ^16[0-9]{4}$ ]]; then
+          echo "::error::Expected PostgreSQL 16, got $server_version"
+          exit 1
+        fi
+        sudo -u postgres createdb --template=template0 auction_ci
+        trap 'sudo -u postgres dropdb --if-exists auction_ci' EXIT
+        sql() { sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d auction_ci "$@"; }
+        sql -c "create role anon; create role authenticated; create role service_role bypassrls;"
+        sql -f supabase/operations/v4-telegram-login.sql
+        bash contracts/marketplace/scripts/nft-auction-schema-bundle.sh > /tmp/auction-schema.sql
+        sql -f /tmp/auction-schema.sql
+        sql -f supabase/operations/v4-nft-auctions-test.sql
+        sql -f supabase/operations/v4-nft-auctions-customer-alerts.test.sql
+        sql -f supabase/operations/v4-nft-auctions-pilot-review.test.sql
+    - name: Reject tracked-source or lock changes
+      shell: bash
+      working-directory: .
+      run: |
+        set -euo pipefail
+        git diff --exit-code HEAD --
+        git diff --cached --exit-code
+    timeout-minutes: 60
+  release-safety:
+    name: Release lock and applicable R6 safety checks
+    needs:
+    - binding
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+    - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+      with:
+        persist-credentials: false
+        ref: ${{ needs.binding.outputs.release_sha }}
+    - name: Assert tested commit and exact release tree
+      shell: bash
+      working-directory: .
+      run: |
+        set -euo pipefail
+        test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+        test "$(git rev-parse HEAD^{tree})" = "408319be830877803fb52dab6af5b70f5fed74ef"
+        test "$(git ls-tree --full-tree -r --name-only HEAD | wc -l)" -eq 2102
+        git show -s --format='tested_commit=%H tested_tree=%T' HEAD
+      env:
+        RELEASE_SHA: ${{ needs.binding.outputs.release_sha }}
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: 22.23.4
+    - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+      with:
+        deno-version: v2.9.9
+    - name: Install exact lock without lifecycle scripts
+      shell: bash
+      working-directory: .
+      run: |-
+        printf '%s  package-lock.json\n' '7345aaa66524fdc941e431f9af472bad478175129a52ad2fb82cdde253096997' | sha256sum -c -
+        npm ci --ignore-scripts --no-audit --no-fund
+    - name: Cache applicable locked Deno frontend tests
+      shell: bash
+      working-directory: .
+      run: deno cache --frozen --lock=deno.lock --node-modules-dir=manual scripts/offchain-tonconnect-fixture.test.ts scripts/r5-wallet-device-session.test.ts scripts/offchain-attempt-recovery.test.ts scripts/admin-wallet-admission.test.ts scripts/marketplace-wallet-login.test.ts scripts/route-chunk-recovery.test.ts scripts/offchain-asset-selection.test.ts scripts/admin-support-tasks.test.ts scripts/wallet-feedback.test.ts scripts/ads-cpc-feedback.test.ts scripts/ads-deposit-feedback.test.ts scripts/ads-guest.test.ts scripts/ads-localization.test.ts scripts/ads-scheduler.test.ts scripts/language-pack-stability.test.ts scripts/public-catalog.test.ts scripts/username-listing-link.test.ts scripts/growth-workbook.test.ts
+    - name: Run applicable cached-only R6 frontend tests
+      shell: bash
+      working-directory: .
+      run: sudo unshare --net -- runuser -u "$(id -un)" -- env -i PATH="$PATH" HOME="$HOME" CI=true deno test --frozen --cached-only --lock=deno.lock --node-modules-dir=manual scripts/offchain-tonconnect-fixture.test.ts scripts/r5-wallet-device-session.test.ts scripts/offchain-attempt-recovery.test.ts scripts/admin-wallet-admission.test.ts scripts/marketplace-wallet-login.test.ts scripts/route-chunk-recovery.test.ts scripts/offchain-asset-selection.test.ts scripts/admin-support-tasks.test.ts scripts/wallet-feedback.test.ts scripts/ads-cpc-feedback.test.ts scripts/ads-deposit-feedback.test.ts scripts/ads-guest.test.ts scripts/ads-localization.test.ts scripts/ads-scheduler.test.ts scripts/language-pack-stability.test.ts scripts/public-catalog.test.ts scripts/username-listing-link.test.ts scripts/growth-workbook.test.ts
+    - name: Run hold and order binding regressions
+      shell: bash
+      working-directory: .
+      run: |-
+        sudo unshare --net -- runuser -u "$(id -un)" -- env -i PATH="$PATH" HOME="$HOME" CI=true node --test scripts/offchain-p34-release-block.test.mjs scripts/offchain-p37-release-block.test.mjs scripts/test-v3-mainnet-buyer-order-binding.mjs scripts/test-v3-mainnet-order-index-compat.mjs
+        sudo unshare --net -- runuser -u "$(id -un)" -- env -i PATH="$PATH" HOME="$HOME" CI=true node scripts/check-manual-product-payment-safety.mjs
+    - name: Run lint and build in a scrubbed network namespace
+      shell: bash
+      working-directory: .
+      run: |-
+        sudo unshare --net -- runuser -u "$(id -un)" -- env -i PATH="$PATH" HOME="$HOME" CI=true npm run lint
+        sudo unshare --net -- runuser -u "$(id -un)" -- env -i PATH="$PATH" HOME="$HOME" CI=true npm run build
+    - name: Audit exact two committed Deno lock graphs (public package metadata only)
+      shell: bash
+      working-directory: .
+      run: |-
+        python3 - <<'PY2'
+        """CI advisory lookup only: sends public package names/versions, no project data."""
+        import json
+        import re
+        import urllib.request
+        from pathlib import Path
+
+        packages = set()
+        jsr = set()
+        for path in ("deno.lock", "supabase/functions/deno.lock"):
+            lock = json.loads(Path(path).read_text())
+            assert lock["version"] == "5"
+            for name, row in lock.get("jsr", {}).items():
+                assert re.fullmatch(r"[a-f0-9]{64}", row["integrity"])
+                jsr.add(name)
+            for name, row in lock.get("npm", {}).items():
+                assert re.fullmatch(r"sha512-[A-Za-z0-9+/]{86}==", row["integrity"])
+                # Deno records peer variants after the version (underscore delimiter).
+                match = re.fullmatch(r"((?:@[^/]+/)?[^@]+)@(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)(?:_.*)?", name)
+                if not match:
+                    raise ValueError("Unrecognized npm resolution: " + name)
+                packages.add(match.groups())
+        assert packages, "Empty npm graph"
+        items = sorted(packages)
+        findings = []
+        for i in range(0, len(items), 100):
+            batch = items[i:i+100]
+            body = {"queries": [{"package":{"ecosystem":"npm","name":name},"version":version} for name,version in batch]}
+            req = urllib.request.Request("https://api.osv.dev/v1/querybatch", data=json.dumps(body).encode(), headers={"Content-Type":"application/json"}, method="POST")
+            with urllib.request.urlopen(req, timeout=30) as response:
+                result = json.load(response)["results"]
+            assert len(result) == len(batch), "Incomplete advisory response"
+            for (name,version), row in zip(batch,result):
+                if row.get("next_page_token"):
+                    raise RuntimeError("Paginated advisory result needs review")
+                for advisory in row.get("vulns", []):
+                    findings.append({"package":name,"version":version,"advisory":advisory["id"]})
+        print(json.dumps({"npm_versions_queried":len(items),"findings":findings,"jsr_records_not_scanned":sorted(jsr)}, indent=2))
+        if findings:
+            raise SystemExit("Known npm advisory requires review")
+
+        PY2
+    - name: Audit full root lock including dev dependencies
+      shell: bash
+      working-directory: .
+      run: npm audit --package-lock-only --audit-level=moderate
+    - name: Reject tracked-source or lock changes
+      shell: bash
+      working-directory: .
+      run: |
+        set -euo pipefail
+        git diff --exit-code HEAD --
+        git diff --cached --exit-code
+  summary:
+    name: Required release verification summary
+    needs:
+    - binding
+    - build
+    - deno-check
+    - safety-check
+    - concurrent-confirmation
+    - audit-tests
+    - canonical-wallet-db-tests
+    - test
+    - scope
+    - emulator
+    - database
+    - release-safety
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+    - name: Fail unless every expected job actually succeeded
+      shell: bash
+      working-directory: .
+      run: |-
+        python3 - <<'PY2'
+        import os, json
+        needs=json.loads(os.environ['NEEDS_JSON'])
+        for job, value in sorted(needs.items()):
+         print(job, value['result'])
+        assert len(needs)==12 and all(v['result']=='success' for v in needs.values())
+        PY2
+      env:
+        NEEDS_JSON: ${{ toJSON(needs) }}
