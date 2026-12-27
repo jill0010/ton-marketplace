@@ -17,8 +17,8 @@ function publicAuthKey(key:string){
  }catch{/* fail closed */}
  return configHold();
 }
-export function composeOfficialAdmin({projectUrl,publishableKey,pool,allowedOrigins,prepareUpload,preparePublished,enabled=false}:{
- projectUrl:string;publishableKey:string;pool:NativePool;allowedOrigins:string[];prepareUpload?:(keys:readonly string[])=>Promise<boolean>;preparePublished?:(item:Readonly<{assetKey:string;expectedVersion:number;operation:string}>)=>Promise<boolean>;enabled?:boolean;
+export function composeOfficialAdmin({projectUrl,publishableKey,pool,allowedOrigins,prepareUpload,preparePublished,enabled=false,phaseOneOnly=false}:{
+ projectUrl:string;publishableKey:string;pool:NativePool;allowedOrigins:string[];prepareUpload?:(keys:readonly string[])=>Promise<boolean>;preparePublished?:(item:Readonly<{assetKey:string;expectedVersion:number;operation:string}>)=>Promise<boolean>;enabled?:boolean;phaseOneOnly?:boolean;
 }){
  if(enabled!==true)return createOfficialAdminRuntime({enabled:false});
  const url=new URL(projectUrl);
@@ -28,7 +28,7 @@ export function composeOfficialAdmin({projectUrl,publishableKey,pool,allowedOrig
   if(Address.isFriendly(value)&&Address.parseFriendly(value).isTestOnly)return configHold();
   return Address.parse(value).toRawString().toLowerCase();
  }});
- return createOfficialAdminRuntime({pool,auth,projectUrl:url.origin,allowedOrigins,prepareUpload,preparePublished,resolveGiftLink,enabled:true});
+ return createOfficialAdminRuntime({pool,auth,projectUrl:url.origin,allowedOrigins,prepareUpload,preparePublished,resolveGiftLink,enabled:true,phaseOneOnly});
 }
 // Separate server process/credentials; not reachable from the admin router.
 export function composeOfficialReviewer(pool:NativePool){return createOfficialReviewRepository({pool});}

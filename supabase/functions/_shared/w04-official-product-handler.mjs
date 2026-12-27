@@ -2,7 +2,7 @@ import {W04_FORMAL_URL,W04_FORMAL_ORIGIN} from "./w04-unified-target.mjs";
 // Dormant shared HTTP handler factory. No Deno.serve, exposed Supabase RPC,
 // live connection, feature flag, publication, payment or permission activation.
 // The only dependencies are server-configured Auth and dedicated native pool.
-import {createOfficialDraftPostgresRepository} from "./w04-official-draft-postgres.mjs";
+import {createOfficialDraftPostgresRepository,requiresOfficialPhaseOne} from "./w04-official-draft-postgres.mjs";
 
 const MAX_BODY=512*1024; // permits fifty bounded descriptions, no unbounded read
 const KEY=/^(?:ton:nft:(?:0|-1):[0-9a-f]{64}|telegram:(?:chat:-|user:)[1-9][0-9]{0,18})$/;
@@ -265,15 +265,19 @@ function publicError(e) {
     return reply(409,{ok:false,error:"UPLOAD_OR_INVENTORY_CONFLICT"});
   return reply(503,{ok:false,error:"OPERATION_UNAVAILABLE_HOLD"});
 }
-export function createOfficialProductHandler({pool,auth,projectUrl,prepareUpload,preparePublished,resolveGiftLink}) {
+// Action restriction only; never an authentication or authorization decision.
+export function phaseOneDeniesAction(projectUrl,phaseOneOnly,action){
+  return requiresOfficialPhaseOne(projectUrl,phaseOneOnly)&&action!=="check_access"&&action!=="list_admin_products";
+}
+export function createOfficialProductHandler({pool,auth,projectUrl,prepareUpload,preparePublished,resolveGiftLink,phaseOneOnly=false}) {
   return async request=>{
     if(request.method!=="POST")return reply(405,{ok:false,error:"METHOD_NOT_ALLOWED"});
     try {
       const {action,items}=normalize(await boundedJson(request));
-      // Formal phase one is deliberately a code-pinned two-action allowlist.
-      // No request or deployment setting enables the other actions here.
-      if(projectUrl===W04_FORMAL_URL&&action!=="check_access"&&action!=="list_admin_products")fail("W04_DRAFT_FORBIDDEN");
-      const repository=createOfficialDraftPostgresRepository({pool,auth,request,projectUrl});
+      // Formal phase one remains code-pinned. The server-owned option can
+      // only add the same restriction; it cannot relax the formal guard.
+      if(phaseOneDeniesAction(projectUrl,phaseOneOnly,action))fail("W04_DRAFT_FORBIDDEN");
+      const repository=createOfficialDraftPostgresRepository({pool,auth,request,projectUrl,phaseOneOnly});
       if(action==="check_access"){
         const result=await repository.withDraftWriteTransaction(async tx=>{
           if(await tx.authorizeOfficialDraftSave()!==true)fail("W04_DRAFT_FORBIDDEN");
@@ -353,10 +357,10 @@ export function createOfficialProductHandler({pool,auth,projectUrl,prepareUpload
 // Dormant management backend adapter, matching the existing admin success
 // envelope. Mount only on a separately approved route and configured origin.
 // No legacy service_role handler, public catalog or automatic mutation retry.
-export function createOfficialProductAdminHandler({pool,auth,projectUrl,prepareUpload,preparePublished,resolveGiftLink,allowedOrigins=[]}) {
+export function createOfficialProductAdminHandler({pool,auth,projectUrl,prepareUpload,preparePublished,resolveGiftLink,allowedOrigins=[],phaseOneOnly=false}) {
   const origins=new Set(allowedOrigins);
   if([...origins].some(o=>typeof o!=="string"||new URL(o).origin!==o||!o.startsWith("https://")))fail("W04_INPUT");
-  const handler=createOfficialProductHandler({pool,auth,projectUrl,prepareUpload,preparePublished,resolveGiftLink});
+  const handler=createOfficialProductHandler({pool,auth,projectUrl,prepareUpload,preparePublished,resolveGiftLink,phaseOneOnly});
   return async request=>{
     const origin=request.headers.get("origin");
     if((projectUrl===W04_FORMAL_URL&&origin!==W04_FORMAL_ORIGIN)||(origin!==null&&!origins.has(origin)))return reply(403,{success:false,error:"FORBIDDEN"});
