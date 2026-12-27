@@ -269,6 +269,16 @@
     "fr": "Taux indisponible",
     "es": "Tipo de cambio no disponible"
   },
+  "Price ranking unavailable without verified prices.": {
+    "en": "Price ranking unavailable without verified prices.",
+    "ru": "Без проверенных цен ранжирование по цене недоступно.",
+    "zh": "缺少已验证的价格，暂时无法进行价格排行。",
+    "zh-TW": "缺少已驗證的價格，暫時無法進行價格排行。",
+    "ar": "لا يمكن ترتيب المنتجات حسب السعر دون أسعار تم التحقق منها.",
+    "es": "La clasificación por precio no está disponible sin precios verificados.",
+    "fr": "Le classement par prix est indisponible sans prix vérifiés.",
+    "ja": "確認済みの価格がないため、価格順のランキングは利用できません。"
+  },
   "Price unavailable": {
     "en": "Price unavailable",
     "ru": "Цена недоступна",

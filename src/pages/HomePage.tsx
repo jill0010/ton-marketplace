@@ -113,7 +113,10 @@ function HomeViewPage({market:source,gifts,snapshot}:HomeProps & {snapshot?:Proj
     if(paginated&&(filters.status!=="hot"||filters.sort==="ending"))setFilters(initialFilters)
   },[paginated,offchainSelected,offchainBase,marketKind,marketOffset,offchainKind,offchainOffset,filters])
   const marketQuery = offchainSelected ? searchQuery : ""
-  const marketSort=filters.sort==="high"?"price_desc":filters.sort==="low"?"price_asc":"recent"
+  // Legacy peer prices are references without a trusted price type/version.
+  // Only the explicit snapshot reader supplies a price-ranked peer view.
+  const peerFilters=useMemo<MarketFilters>(()=>!snapshot&&(filters.sort==="high"||filters.sort==="low")?{...filters,sort:"recent"}:filters,[snapshot,filters])
+  const marketSort=peerFilters.sort==="high"?"price_desc":peerFilters.sort==="low"?"price_asc":"recent"
   const marketKey = JSON.stringify([marketOffset,marketKind,marketQuery,marketSort])
   const localOffchainPage = useMemo(()=>{
     if(snapshot&&market)return peerPage(snapshot.peers,market,marketKind,marketQuery,filters,marketOffset)
@@ -133,9 +136,9 @@ function HomeViewPage({market:source,gifts,snapshot}:HomeProps & {snapshot?:Proj
     const page=marketPageFromSnapshot(offchainBase,"all",marketQuery,"recent",0)
     if(!page)return null
     const visible=page.items.filter(item=>matchesAssetTab(item.chat_type,marketKind))
-    const items=filterMarket(visible,p=>p.username,market,"offchain",filters)
+    const items=filterMarket(visible,p=>p.username,market,"offchain",peerFilters)
     return {...page,items,matched:items.length}
-  },[offchainBase,marketKind,marketQuery,marketSort,marketOffset,market,filters,paginated,snapshot])
+  },[offchainBase,marketKind,marketQuery,marketSort,marketOffset,market,filters,peerFilters,paginated,snapshot])
   const remoteOffchainPage = offchainRemote?.key===marketKey ? offchainRemote : null
   const offchainPage = localOffchainPage ?? remoteOffchainPage?.page ?? null
   const offchainStatus = snapshot?"ready":offchainBaseStatus!=="ready" ? offchainBaseStatus : localOffchainPage ? "ready" : remoteOffchainPage?.status ?? "loading"
@@ -333,6 +336,7 @@ function HomeViewPage({market:source,gifts,snapshot}:HomeProps & {snapshot?:Proj
   }
 
   function togglePriceRanking() {
+    if(!snapshot)return
     setOffchainOffset(0)
     setFilters(current=>({...current,sort:current.sort==="low"?"high":"low"}))
   }
@@ -412,10 +416,14 @@ function HomeViewPage({market:source,gifts,snapshot}:HomeProps & {snapshot?:Proj
   )
   const marketTitle=useMarketTitle(selectedType??"number",filters.status)
   const mobileTools=phone&&!(offchainSelected&&paginated)&&(selectedType==="number"||selectedType==="offchain")?selectedType:null
-  const {root,split}=usePhoneFilterFit(mobileTools,filters)
-  const changeFilter=(next:MarketFilters)=>{setFilters(next);setOffchainOffset(0)}
+  const visibleFilters=offchainSelected?peerFilters:filters
+  const {root,split}=usePhoneFilterFit(mobileTools,visibleFilters)
+  const changeFilter=(next:MarketFilters)=>{
+    setFilters(offchainSelected&&!snapshot&&(next.sort==="high"||next.sort==="low")?{...next,sort:"recent"}:next)
+    setOffchainOffset(0)
+  }
   const bar=selectedType?<MarketFilterBar key={selectedType} category={selectedType}
-    part={split?"pair":undefined} mobile={!!mobileTools} value={filters} onChange={changeFilter}/>:null
+    part={split?"pair":undefined} mobile={!!mobileTools} value={visibleFilters} onChange={changeFilter}/>:null
   const selectedTitle = marketTitle
   return (
     <MarketTime.Provider value={clockFor(source)}><div ref={root} className="market-home space-y-10">
@@ -476,6 +484,7 @@ function HomeViewPage({market:source,gifts,snapshot}:HomeProps & {snapshot?:Proj
             if(kind==="all")setFilters(current=>selectStatus(current,"hot"))
           }}
           sort={marketSort}
+          priceRankingAvailable={!!snapshot}
           onTogglePrice={togglePriceRanking}
           onRefresh={() => setOffchainRevision(v => v + 1)}
           offset={marketOffset}

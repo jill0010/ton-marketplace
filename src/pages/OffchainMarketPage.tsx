@@ -128,7 +128,7 @@ function LegacyOffchainMarket() {
       <OffchainMarketFrame variant="offchain" mobile={phone} goBack={goBack} backText={copy("back")}
         title={handle} status={<span className="ud-tag" data-state={held||c.reserved?"held":"sale"}>
           {held?copy("displayOnly"):c.reserved?t("Reserved","已预订"):copy("sale")}</span>}
-        price={<SalePanel amount={BigInt(c.price_nano)} fixed last={held}/>}
+        price={<SalePanel amount={null} fixed={null} last={held}/>}
         fields={<PeerFields peer={peer} handle={handle}/>}
         subscribe={null} countdown={null}
         actions={c.source==="customer"&&intentEnabled&&!c.reserved&&!held?

@@ -23,13 +23,14 @@ type Props = {
   kind: string
   onKindChange: (kind: string) => void
   sort: string
+  priceRankingAvailable: boolean
   onTogglePrice: () => void
   onRefresh: () => void
   offset: number
   onPageChange: (offset: number) => void
 }
 
-export function OffchainHomeListings({states,ends,filterBar,mobileFilters,status,items,matched,refreshing,kind,onKindChange,sort,onTogglePrice,onRefresh,offset,onPageChange}: Props) {
+export function OffchainHomeListings({states,ends,filterBar,mobileFilters,status,items,matched,refreshing,kind,onKindChange,sort,priceRankingAvailable,onTogglePrice,onRefresh,offset,onPageChange}: Props) {
   const { t,language } = useLanguage()
   const shortHot={en:"Hot Assets",ru:"Топ",ja:"人気",fr:"Top actifs",es:"Populares",zh:"热门资产","zh-TW":"熱門資產",ar:"الرائجة"}[language]
   const navigate = useNavigate()
@@ -57,12 +58,13 @@ export function OffchainHomeListings({states,ends,filterBar,mobileFilters,status
           <option value="supergroup">{t("Groups","群组")}</option>
           <option value="bot">Bot</option>
         </select>}
-        {!filterBar&&<button type="button" onClick={onTogglePrice} className={controlClass} aria-label={t("Toggle price ranking order","切换价格排行顺序")}>
+        {!filterBar&&<button type="button" disabled={!priceRankingAvailable} onClick={onTogglePrice} className={controlClass} aria-label={t("Toggle price ranking order","切换价格排行顺序")}>
           {t("Price Ranking","价格排行")} <span className="text-sky-300">{sort==="price_desc"?"↓":sort==="price_asc"?"↑":""}</span>
         </button>}
         {filterBar}
       </div>
     </div>
+    {!priceRankingAvailable&&<p className="mb-3 text-xs text-zinc-400">{t("Price ranking unavailable without verified prices.","缺少可信价格，暂不支持价格排行。")}</p>}
 
     {status==="loading" ? <div role="status" aria-label={t("Loading listings…","正在加载商品……")} className="space-y-2 rounded-2xl border border-white/10 p-4">
       {Array.from({length:3},(_,i)=><div key={i} aria-hidden="true" className="h-12 animate-pulse rounded-lg bg-white/[0.05] motion-reduce:animate-none"/>)}
@@ -100,9 +102,9 @@ export function OffchainHomeListings({states,ends,filterBar,mobileFilters,status
                 </td>
                 <td className="px-5 py-3">
                   <div className="flex items-center gap-1.5 font-bold tabular-nums text-white">
-                    {item.price_nano===null?t("Rate unavailable","汇率暂不可用"):<><GramTokenMark className="h-4 w-4"/><span dir="ltr">{tonAmount(item.price_nano)} GRAM</span></>}
+                    {item.source!=="snapshot"?t("Price unavailable","价格暂不可用"):item.price_nano===null?t("Rate unavailable","汇率暂不可用"):<><GramTokenMark className="h-4 w-4"/><span dir="ltr">{tonAmount(item.price_nano)} GRAM</span></>}
                   </div>
-                  <p className="mt-0.5 text-xs text-[#9aabba]">{t("Sale price","出售价格")}</p>
+                  {item.source==="snapshot"&&<p className="mt-0.5 text-xs text-[#9aabba]">{t("Sale price","出售价格")}</p>}
                 </td>
                 <td className="px-5 py-3" data-routine={routine||undefined}><span className={item.reserved?"text-sm font-semibold text-amber-200":"text-sm font-semibold text-[#20e68a]"}>
                   {statusLabel(item)}
