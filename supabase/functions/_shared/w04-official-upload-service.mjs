@@ -86,6 +86,6 @@ export function buildOfficialReadOnlyService({read,Pool,composeAdmin}){
     if(!w04PublicAuthKey(publishableKey))fail();
     const pool=new Pool(officialNativeConfig(read,"upload"));
     pool.on("error",()=>{});
-    return composeAdmin({projectUrl:W04_FORMAL_URL,publishableKey,pool,allowedOrigins,enabled:true});
+    return composeAdmin({projectUrl:W04_FORMAL_URL,publishableKey,pool,allowedOrigins,enabled:true,phaseOneOnly:true});
   }catch{return HOLD;}
 }

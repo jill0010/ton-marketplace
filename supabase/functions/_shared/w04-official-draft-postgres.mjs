@@ -32,11 +32,16 @@ async function verifiedClaims(request, auth, projectUrl) {
   return { sub: c.sub, session_id: c.session_id, aal: c.aal, is_anonymous: false, role: c.role, exp: c.exp, amr };
 }
 
+export function requiresOfficialPhaseOne(projectUrl,phaseOneOnly){
+  // Server-owned restriction only; the formal target is always restricted.
+  // No authentication or authorization is granted by this predicate.
+  return projectUrl===W04_FORMAL_URL||phaseOneOnly===true;
+}
 /** Dependency is server-owned; auth is a configured Supabase auth client
  * (.auth), pool must be bound to the isolated least-privileged caller role.
  * Each invocation authenticates a real bearer before opening the transaction.
  */
-export function createOfficialDraftPostgresRepository({ pool, auth, request, projectUrl }) {
+export function createOfficialDraftPostgresRepository({ pool, auth, request, projectUrl, phaseOneOnly=false }) {
   return Object.freeze({
     async withDraftWriteTransaction(work) {
       const claims = await verifiedClaims(request, auth, projectUrl);
@@ -61,11 +66,11 @@ export function createOfficialDraftPostgresRepository({ pool, auth, request, pro
         await db.query("SET LOCAL lock_timeout = '3s'");
         await db.query("SET LOCAL statement_timeout = '10s'");
         await db.query("SET LOCAL idle_in_transaction_session_timeout = '10s'");
-        // Formal Route B must see the separately reviewed W04-only gate,
-        // not the original compatible authorization body. Catalog check
-        // neither executes a new role nor changes any ACL.
+        // Formal Route B and every explicitly restricted phase-one runtime
+        // must see the same reviewed W04-only gate and permission catalog.
+        // This check neither executes a new role nor changes any ACL.
         const verifyNativeGate=async()=>{
-          if(projectUrl!==W04_FORMAL_URL)return;
+          if(!requiresOfficialPhaseOne(projectUrl,phaseOneOnly))return;
           const r=await db.query(`SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_proc p
             WHERE p.oid=pg_catalog.to_regprocedure('w04_official_private.authorize()')
             AND p.proowner='postgres'::regrole AND p.prosecdef AND p.provolatile='v'
