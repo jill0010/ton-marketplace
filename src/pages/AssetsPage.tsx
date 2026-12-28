@@ -1,3 +1,4 @@
+import { walletText } from "../lib/walletAttempt"
 import {AssetsIntro} from "../components/AssetsIntro"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
@@ -47,7 +48,7 @@ function writeAssetCache(walletAddress: string, items: NftAsset[], truncated: bo
 }
 
 export function AssetsPage() {
-  const { t } = useLanguage()
+  const { t, language } = useLanguage()
   const navigate = useNavigate()
   const { walletAddress, isWalletVerified, connecting, verifying, connectAndVerifyWallet, proofMessage } = useVerifiedTonWallet()
   const wallet = useTonWallet()
@@ -79,7 +80,7 @@ export function AssetsPage() {
   const [confirming, setConfirming] = useState(false)
   const [checkingSession, setCheckingSession] = useState(false)
   const intentRef = useRef<{ asset: NftAsset; price: string; seller: string; expires: number; awaitingProof: boolean; sawUnverified: boolean; terms?:UnifiedSaleTerms } | null>(null)
-  const { publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing: activeListing, getPendingListing, getRecoverableAssets, handlePublish, continueListing, resetListingFeedback, retryCustodyAvailable, stopListing } = useNftListing(finishListing)
+  const { feedback, title, publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing: activeListing, getPendingListing, getRecoverableAssets, handlePublish, continueListing, resetListingFeedback, retryCustodyAvailable, stopListing } = useNftListing(finishListing)
 
   const resumedWallet = useRef<string | null>(null)
   // Restore one interrupted custody/sync attempt automatically after a reload.
@@ -270,6 +271,7 @@ export function AssetsPage() {
   const salePriceValid = validAmount(tonPrice) && Number(tonPrice) <= 1000000000
 
   function closeSale() {
+    resumedWallet.current = wallet?.account.address ?? null
     if (publishing) stopListing()
     intentRef.current = null
     setConfirming(false)
@@ -436,23 +438,30 @@ export function AssetsPage() {
       {selected && mode && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeSale() }}>
           {confirming ? (
-            <section role="dialog" aria-modal="true" aria-labelledby="wallet-confirmation-title" className="relative flex min-h-[278px] w-full max-w-[416px] flex-col items-center justify-center rounded-2xl border border-white/[0.04] bg-[#222c35] px-8 pb-8 pt-14 text-center shadow-2xl">
+            <section role="dialog" aria-modal="true" aria-labelledby="wallet-confirmation-title" className="relative flex max-h-[92dvh] overflow-y-auto min-h-[278px] w-full max-w-[416px] flex-col items-center justify-center rounded-2xl border border-white/[0.04] bg-[#222c35] px-8 pb-8 pt-14 text-center shadow-2xl">
               <button type="button" onClick={closeSale} aria-label={t("Close", "关闭")} className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full bg-[#35414c] text-[23px] font-normal leading-none text-white hover:bg-[#46535e]">×</button>
-              <div className="relative mb-5 flex h-[86px] w-[86px] shrink-0 items-center justify-center rounded-[23px] bg-[#18242e] p-[5px]">
+              {title && !walletConfirmation ? <div aria-hidden="true" className="mb-5 grid h-14 w-14 place-items-center rounded-full bg-[#314456] text-[#83ceff]">
+                <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  {feedback==="cancelled"||feedback==="stopped"?<path d="M5 8h9a6 6 0 0 1 0 12h-2M9 3 4 8l5 5"/>:feedback==="expired"?<path d="M4 13l5 5L20 6"/>:<><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>}
+                </svg>
+              </div> : <div className="relative mb-5 flex h-[86px] w-[86px] shrink-0 items-center justify-center rounded-[23px] bg-[#18242e] p-[5px]">
                 {(publishing || checkingSession || connecting || verifying) && <span aria-hidden="true" className="absolute inset-0 animate-spin rounded-[23px] border-[3px] border-[#344c62] border-r-[#60a5fa] motion-reduce:animate-none" />}
                 {wallet && "imageUrl" in wallet && typeof wallet.imageUrl === "string" && wallet.imageUrl.startsWith("https://") ? (
                   <img alt="" src={wallet.imageUrl} className="relative h-[76px] w-[76px] rounded-[19px] object-cover" />
                 ) : (
                   <div className="relative flex h-[76px] w-[76px] items-center justify-center rounded-[19px] bg-gradient-to-b from-[#101822] to-[#2449a5]"><svg viewBox="0 0 48 48" className="h-12 w-12" aria-hidden="true"><path d="M4 15 24 5l20 10-20 29z" fill="white"/><path d="m4 15 20 10 20-10M24 25v19" stroke="#101822" strokeWidth="2" fill="none"/></svg></div>
                 )}
-              </div>
-              <h2 id="wallet-confirmation-title" className="max-w-[300px] text-[22px] font-bold leading-[1.25] tracking-[-0.025em] text-white">{walletConfirmation ? t("Confirm the transaction in your wallet", "请在钱包中确认交易") : checkingSession ? t("Preparing listing", "正在准备上架") : intentRef.current ? t("Confirm wallet connection", "请在钱包中确认连接") : publishing ? (activeListing?.step==="sync"?t("Synchronizing your listing","正在同步商品"):t("Confirming your listing", "正在确认上架")) : publishError || notice ? (activeListing?.step==="sync"?t("Product synchronization pending","商品同步待完成"):t("Listing needs attention", "上架需要处理")) : activeListing && selected && Address.parse(activeListing.asset.address).equals(Address.parse(selected.address)) ? t("Listing pending", "等待上架") : listingMessage ? t("NFT listed", "NFT 已上架") : t("Preparing listing", "正在准备上架")}</h2>
+              </div>}
+              <h2 aria-live="polite" id="wallet-confirmation-title" className="max-w-[300px] text-[22px] font-bold leading-[1.25] tracking-[-0.025em] text-white">{walletConfirmation ? t("Confirm the transaction in your wallet", "请在钱包中确认交易") : checkingSession ? t("Preparing listing", "正在准备上架") : intentRef.current ? t("Confirm wallet connection", "请在钱包中确认连接") : title ? title : publishing ? (activeListing?.step==="sync"?t("Synchronizing your listing","正在同步商品"):walletText(language,"review")) : publishError || notice ? (activeListing?.step==="sync"?t("Product synchronization pending","商品同步待完成"):t("Listing needs attention", "上架需要处理")) : activeListing && selected && Address.parse(activeListing.asset.address).equals(Address.parse(selected.address)) ? t("Listing pending", "等待上架") : listingMessage ? t("NFT listed", "NFT 已上架") : t("Preparing listing", "正在准备上架")}</h2>
               <p className="mt-2 text-[15px] leading-5 text-[#8e9aa6]">{walletConfirmation ? t("It will only take a moment.", "请在钱包完成确认。") : selected.name + " · " + salePrice + " TON"}</p>
-              {!walletConfirmation && <p role="status" className="mt-2 max-w-[340px] text-sm leading-5 text-[#9da9b4]">{publishError || notice || (checkingSession ? t("Restoring wallet session…", "正在恢复钱包会话……") : intentRef.current ? proofMessage : registrationStatus || listingMessage)}</p>}
-              {!publishing && !checkingSession && !connecting && !verifying && activeListing && selected && (activeListing.chainVersion==="v4-mainnet"||activeListing.price === salePrice.trim()) && Address.parse(activeListing.asset.address).equals(Address.parse(selected.address)) && (
+              {(feedback==="cancelled"||feedback==="expired")&&<button type="button" onClick={closeSale} className="mt-5 min-h-11 w-full rounded-lg bg-[#4488cd] font-semibold text-white">{walletText(language,"done")}</button>}
+              {!title && !walletConfirmation && <p role="status" className="mt-2 max-w-[340px] text-sm leading-5 text-[#9da9b4]">{publishError || notice || (checkingSession ? t("Restoring wallet session…", "正在恢复钱包会话……") : intentRef.current ? proofMessage : registrationStatus || listingMessage)}</p>}
+              {!publishing && !checkingSession && !connecting && !verifying && activeListing && activeListing.sellerWallet===wallet?.account.address && selected && (activeListing.chainVersion==="v4-mainnet"||activeListing.price === salePrice.trim()) && Address.parse(activeListing.asset.address).equals(Address.parse(selected.address)) && (
                 <div className="mt-5 w-full space-y-2">
                   {retryCustodyAvailable && <p className="text-xs leading-4 text-[#9da9b4]">{t("A new custody request may incur network fees. The listing registration will not be repeated.", "重新发起托管可能产生网络费用，不会重复支付上架登记款。")}</p>}
-                  <button type="button" onClick={() => void continueListing(activeListing, retryCustodyAvailable)} className="w-full rounded-lg bg-[#4488cd] px-4 py-3 text-sm font-semibold text-white">{retryCustodyAvailable ? t("Confirm NFT custody again", "重新确认 NFT 托管") : activeListing.step==="sync"?t("Check product synchronization","查询商品同步状态"):t("Check listing status", "查询上架状态")}</button>
+                  {retryCustodyAvailable && <button type="button" onClick={()=>void continueListing(activeListing,true,false)} className="min-h-11 w-full rounded-lg bg-[#4488cd] p-2 text-sm font-semibold text-white">{walletText(language,"resume")}</button>}
+                  {feedback==="ready" && <button type="button" onClick={()=>void continueListing(activeListing,false,false)} className="min-h-11 w-full rounded-lg bg-[#4488cd] p-2 text-sm font-semibold text-white">{walletText(language,"sync")}</button>}
+                  <button type="button" onClick={() => void continueListing(activeListing,false,true)} className="min-h-11 w-full rounded-lg bg-[#314456] p-2 text-sm font-semibold text-sky-200">{walletText(language,"query")}</button>
                 </div>
               )}
             </section>

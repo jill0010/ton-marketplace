@@ -1,3 +1,4 @@
+import { inactiveWalletWindow } from "../_shared/wallet-attempt.ts";
 import {cachedV4Rate} from "../_shared/v4-cached-rate.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 import {unregisteredReturnEligible} from "../_shared/v4-admin-chain-policy.ts";
@@ -10,6 +11,7 @@ import { handleCors, jsonResponse } from "./http.ts";
 import { matchV4ListingReceipt,parseV4ItemIndex } from "../_shared/marketplace-v4-listing-receipt.ts";
 import { getV4MainnetBinding, v4MainnetReleaseReady, type V4MainnetBinding } from "../_shared/marketplace-v4-release.ts";
 
+const toncenterKey = () => Deno.env.get("TONCENTER_MAINNET_API_KEY") ?? Deno.env.get("TONCENTER_API_KEY");
 const TONCENTER_RUN_GET_URL = "https://toncenter.com/api/v2/runGetMethod";
 const UINT64_MAX = (1n << 64n) - 1n;
 // Testnet observation only. There is no V4 Mainnet release address yet.
@@ -711,6 +713,7 @@ Deno.serve(async (request: Request) => {
       const itemReady = await selectedNftReady(body);
       return jsonResponse({
         success: true,
+        server_time_ms: Date.now(),
         item_ready: itemReady,
         next_product_id: nextProductId.toString(),
         next_query_id: nextQueryId.toString(),
@@ -754,7 +757,9 @@ Deno.serve(async (request: Request) => {
       const noReservation=assetProduct===-1n&&assetEscrow===-1n&&!oldEscrowMatches&&ownerMatches;
       const superseded=nextProduct>id||nextQuery>query;
       const sameIdentifiers=nextProduct===id&&nextQuery===query;
-      return jsonResponse({success:true,no_reservation:noReservation,identifiers_superseded:superseded,
+      const inactive=noReservation && await inactiveWalletWindow(Address.parse(body.wallet_address).toRawString(),
+        body.attempted_at,body.valid_until,toncenterKey(),body.attempt_start);
+      return jsonResponse({success:true,inactive,no_reservation:noReservation,identifiers_superseded:superseded,
         same_identifiers:sameIdentifiers,asset_product_id:assetProduct===-1n?null:assetProduct.toString(),
         old_escrow_matches:oldEscrowMatches,owner_matches:ownerMatches,mayBroadcast:false});
     }
@@ -823,6 +828,9 @@ Deno.serve(async (request: Request) => {
            (record.status === 1 && product.status === 2 && product.escrowId === escrowId));
       }
       return jsonResponse({
+        server_time_ms: Date.now(),
+        inactive: priceVerified && record.status===0 && await inactiveWalletWindow(record.seller,
+          body.attempted_at,body.valid_until,toncenterKey(),body.attempt_start),
         price_verified: priceVerified,
         chain_price_nano: chainPriceNano,
         success: true,
