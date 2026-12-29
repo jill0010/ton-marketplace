@@ -1,0 +1,42 @@
+# REVIEW ONLY. No remote write or run is authorized by this file.
+# Intended exact remote path: .github/workflows/w08-isolated-review-gate.yml
+# Gate-only smoke; deliberately contains no candidate checkout or validation code.
+name: W08 isolated reviewer gate only
+'on':
+  push:
+    branches:
+      - work/w08-release-verify-408319be
+    paths:
+      - .github/w08-validation/review-gate-marker.json
+permissions: {}
+concurrency:
+  group: w08-isolated-review-gate-only
+  cancel-in-progress: false
+jobs:
+  review-gate-only:
+    name: Independent reviewer gate (no business operations)
+    if: >-
+      ${{ github.repository == 'jill0010/ton-marketplace'
+        && github.event_name == 'push'
+        && github.ref == 'refs/heads/work/w08-release-verify-408319be'
+        && github.ref_type == 'branch'
+        && github.actor == 'jill0010'
+        && github.actor_id == '189486944'
+        && github.triggering_actor == 'jill0010'
+        && github.run_attempt == 1
+        && github.event.before == '4dbb9f753c1d13a1534afc58e86db2726d006bc9'
+        && github.event.created == false
+        && github.event.deleted == false
+        && github.event.forced == false
+        && github.event.head_commit.id == github.sha }}
+    permissions: {}
+    environment:
+      name: w08-isolated-validation
+      deployment: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Emit gate-only receipt after independent approval
+        shell: bash
+        run: |
+          printf '%s\n' 'W08_REVIEW_GATE_ONLY_OK' 'NO BUSINESS VALIDATION EXECUTED'

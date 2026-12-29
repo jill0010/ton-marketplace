@@ -1,0 +1,11 @@
+{
+  "purpose": "W08_GATE_ONLY_NO_BUSINESS_VALIDATION",
+  "repository": "jill0010/ton-marketplace",
+  "branch": "work/w08-release-verify-408319be",
+  "expected_parent": "4dbb9f753c1d13a1534afc58e86db2726d006bc9",
+  "environment": "w08-isolated-validation",
+  "frozen_offline_candidate_tree": "862ade0f6c02b8b8a9db5b83a80f5229396d084c",
+  "scope": "single independent reviewer gate acknowledgement only",
+  "credentials": "none",
+  "deployment": false
+}
