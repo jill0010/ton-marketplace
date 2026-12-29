@@ -1,0 +1,245 @@
+# Final candidate for separate owner authorization; NOT uploaded or activated.
+# The external approval record binds the exact six blobs, tree and actual
+# single-parent detached commit before the one non-force ref transition.
+name: W08 Stage A frozen source dependency qualification
+'on':
+  push:
+    branches: [work/w08-release-verify-408319be]
+    paths: [.github/w08-validation/dependency-qualified-run.json]
+permissions:
+  contents: read
+concurrency:
+  group: w08-isolated-validation
+  cancel-in-progress: false
+jobs:
+  qualify-frozen-source:
+    if: ${{ github.repository == 'jill0010/ton-marketplace' && github.event_name == 'push' && github.ref == 'refs/heads/work/w08-release-verify-408319be' && github.event.before == '94472ecb9b7030f123e233b76071d4f7f2e192e0' && github.run_attempt == 1 }}
+    runs-on: ubuntu-24.04
+    environment:
+      name: w08-isolated-validation
+      deployment: false
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Bind exact event and create two clean copies from one verified snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          p="$GITHUB_WORKSPACE/.github/w08-validation"
+          python3 "$p/verify_frozen_pack.py" bind "$GITHUB_WORKSPACE" "$GITHUB_EVENT_PATH"
+          a="$p/source/Freegment-W08-159-R4-Source-Only-REVIEW-ONLY-20261230.zip"
+          python3 "$p/verify_frozen_pack.py" "$a" "$p/source-binding.json"
+          packet="$RUNNER_TEMP/w08-source-packet"
+          mkdir -m 700 "$packet"
+          python3 - "$a" "$packet" <<'PY'
+          import pathlib,sys,zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              for i in z.infolist():
+                  f=pathlib.Path(sys.argv[2])/i.filename
+                  f.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+                  with f.open('xb') as out: out.write(z.read(i))
+          PY
+          # Private job temp; all checked out blobs are verified before cloning.
+          python3 "$packet/materialize-review-only.py" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/w08-clean"
+          python3 "$p/verify_frozen_pack.py" clean "$RUNNER_TEMP/w08-clean" "$packet/final-tree.tsv"
+          test ! -e "$RUNNER_TEMP/w08-root"
+          test ! -e "$RUNNER_TEMP/w08-edge"
+          cp -a "$RUNNER_TEMP/w08-clean" "$RUNNER_TEMP/w08-root"
+          cp -a "$RUNNER_TEMP/w08-clean" "$RUNNER_TEMP/w08-edge"
+          python3 "$p/verify_frozen_pack.py" clean "$RUNNER_TEMP/w08-root" "$packet/final-tree.tsv"
+          python3 "$p/verify_frozen_pack.py" clean "$RUNNER_TEMP/w08-edge" "$packet/final-tree.tsv"
+          # No installed dependencies, cache or builds have been run here.
+      - name: Acquire fixed official tool archives and verify integrity
+        shell: bash
+        run: |
+          set -euo pipefail
+          p="$GITHUB_WORKSPACE/.github/w08-validation"
+          python3 "$p/verify_frozen_pack.py" tools "$RUNNER_TEMP/w08-tools" "$p/source-binding.json"
+          test -x "$RUNNER_TEMP/w08-tools/node-v22.23.4-linux-x64/bin/node"
+          test -x "$RUNNER_TEMP/w08-tools/deno"
+          # No setup action, remote install script, dynamic version or mirror.
+      - name: Qualify official dependencies and build in one restricted ephemeral task
+        shell: bash
+        run: |
+          set -euo pipefail
+          p="$GITHUB_WORKSPACE/.github/w08-validation"
+          scratch="$(mktemp -d /tmp/w08-stage-a.XXXXXXXX)"
+          chmod 755 "$scratch"
+          root="$scratch/root"
+          edge="$scratch/edge"
+          clean="$RUNNER_TEMP/w08-clean"
+          tools="$scratch/tools"
+          ctrl="$scratch/control"
+          packet="$RUNNER_TEMP/w08-source-packet"
+          cp -a "$RUNNER_TEMP/w08-root" "$root"
+          cp -a "$RUNNER_TEMP/w08-edge" "$edge"
+          cp -a "$RUNNER_TEMP/w08-tools" "$tools"
+          user=w08stagea
+          port=18783
+          # Stage A control only; dedicated temporary OS identity, no business credentials.
+          if id "$user" >/dev/null 2>&1; then echo "HOLD: temporary user exists"; exit 1; fi
+          sudo useradd --create-home --shell /usr/sbin/nologin "$user"
+          uid="$(id -u "$user")"
+          test "$uid" -gt 0
+          test "$uid" != "$(id -u)"
+          if sudo -n -l -U "$user" >/dev/null 2>&1; then echo 'HOLD: temporary UID has sudo'; exit 1; fi
+          mkdir -m 755 "$ctrl"
+          for f in verify_frozen_pack.py source-binding.json edge-graph-qualification.UNVERIFIED.REVIEW-ONLY.lock.json; do
+            cp -- "$p/$f" "$ctrl/$f"
+            chmod 444 "$ctrl/$f"
+          done
+          cp -- "$packet/final-tree.tsv" "$ctrl/final-tree.tsv"
+          chmod 444 "$ctrl/final-tree.tsv"
+          chmod 755 "$tools" "$root" "$edge"
+          # User-home/cache/source remain distinct; only tools/control are read-only shared.
+          mkdir -m 755 "$scratch/deps" "$scratch/graphs"
+          deps="$scratch/deps"
+          graphs="$scratch/graphs"
+          mkdir -m 700 "$deps"/{root-home,edge-home,root-npm,root-deno,edge-npm,edge-deno}
+          sudo chown -R "$user:$user" "$root" "$edge" "$deps"
+          chmod 700 "$clean"
+          helper="$ctrl/verify_frozen_pack.py"
+          binding="$ctrl/source-binding.json"
+          proposal="$ctrl/edge-graph-qualification.UNVERIFIED.REVIEW-ONLY.lock.json"
+          PATHFIX="$tools/node-v22.23.4-linux-x64/bin:$tools:/usr/bin:/bin"
+          proxy="http://127.0.0.1:$port"
+          proxy_pid=
+          cleanup() {
+            # Only this ephemeral UID and this local proxy. No remote changes.
+            sudo pkill -KILL -u "$uid" >/dev/null 2>&1 || true
+            if test -n "$proxy_pid"; then kill "$proxy_pid" 2>/dev/null || true; wait "$proxy_pid" 2>/dev/null || true; fi
+            # The disposable runner is destroyed by GitHub; scoped rules remain fail-closed until then.
+          }
+          trap cleanup EXIT
+          # Direct network denied for dedicated non-sudo UID, IPv4 and IPv6.
+          # The ONLY outbound socket exception is the loopback HTTPS proxy.
+          sudo iptables -I OUTPUT 1 -m owner --uid-owner "$uid" -j REJECT
+          sudo iptables -I OUTPUT 1 -m owner --uid-owner "$uid" -p tcp -d 127.0.0.1 --dport "$port" -j ACCEPT
+          sudo ip6tables -I OUTPUT 1 -m owner --uid-owner "$uid" -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -j REJECT
+          sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -p tcp -d 127.0.0.1 --dport "$port" -j ACCEPT
+          sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -j REJECT
+          python3 "$helper" proxy "$port" >"$RUNNER_TEMP/w08-registry-hosts.log" 2>&1 &
+          proxy_pid=$!
+          # Probe listener readiness locally (not external traffic).
+          python3 - "$port" <<'PY'
+          import socket,sys,time
+          for _ in range(30):
+              try:
+                  with socket.create_connection(('127.0.0.1',int(sys.argv[1])),timeout=.3): break
+              except OSError: time.sleep(.1)
+          else: raise SystemExit('HOLD: proxy did not start')
+          PY
+          # Isolated UID may not connect directly even to a different loopback
+          # listener; use a real local listener, not an external probe.
+          python3 - "$uid" "$user" "$port" <<'PY'
+          import socket,subprocess,sys
+          test=socket.socket();test.bind(('127.0.0.1',0));test.listen()
+          n=test.getsockname()[1]
+          assert n!=int(sys.argv[3])
+          code="import socket,sys\ntry: socket.create_connection(('127.0.0.1',int(sys.argv[1])),timeout=2)\nexcept OSError: sys.exit(0)\nsys.exit(1)"
+          subprocess.run(['sudo','-u',sys.argv[2],'--','/usr/bin/python3','-c',code,str(n)],check=True)
+          test.close()
+          print('direct network denial confirmed')
+          PY
+          # Negative host is refused by the proxy before DNS or external connect.
+          sudo -u "$user" -- /usr/bin/python3 - "$port" <<'PY'
+          import socket,sys
+          with socket.create_connection(('127.0.0.1',int(sys.argv[1])),timeout=5) as s:
+              s.sendall(b'CONNECT w08-unapproved.invalid:443 HTTP/1.1\r\nHost: w08-unapproved.invalid:443\r\n\r\n')
+              assert b'403' in s.recv(256).split(b'\r\n')[0]
+          print('proxy allowlist denial confirmed')
+          PY
+          # Distinct zero-byte regular configs, owned by the controller and read-only to the isolated UID.
+          npm_userconfig="$ctrl/npm-user.empty"
+          npm_globalconfig="$ctrl/npm-global.empty"
+          install -m 444 /dev/null "$npm_userconfig"
+          install -m 444 /dev/null "$npm_globalconfig"
+          for cfg in "$npm_userconfig" "$npm_globalconfig"; do
+            test -f "$cfg"
+            test ! -L "$cfg"
+            test ! -s "$cfg"
+            test "$(stat -c %a "$cfg")" = 444
+            sudo -u "$user" -- test -r "$cfg"
+            sudo -u "$user" -- test ! -w "$cfg"
+          done
+          test ! "$npm_userconfig" -ef "$npm_globalconfig"
+          # Commands cannot inherit platform/business tokens or ambient registry config.
+          online() {
+            local home="$1" denocache="$2" npmcache="$3"; shift 3
+            sudo -u "$user" -- env -i PATH="$PATHFIX" HOME="$home" CI=true DENO_DIR="$denocache" NPM_CONFIG_CACHE="$npmcache" NPM_CONFIG_USERCONFIG="$npm_userconfig" NPM_CONFIG_GLOBALCONFIG="$npm_globalconfig" NPM_CONFIG_REGISTRY=https://registry.npmjs.org/ HTTPS_PROXY="$proxy" HTTP_PROXY="$proxy" https_proxy="$proxy" http_proxy="$proxy" "$@"
+          }
+          offline() {
+            local home="$1" denocache="$2"; shift 2
+            sudo unshare --net -- runuser -u "$user" -- env -i PATH="$PATHFIX" HOME="$home" CI=true DENO_DIR="$denocache" NPM_CONFIG_USERCONFIG="$npm_userconfig" NPM_CONFIG_GLOBALCONFIG="$npm_globalconfig" "$@"
+          }
+          rh="$deps/root-home"; rd="$deps/root-deno"; rn="$deps/root-npm"
+          eh="$deps/edge-home"; ed="$deps/edge-deno"
+          test "$(offline "$rh" "$rd" node --version)" = v22.23.4
+          test "$(offline "$rh" "$rd" npm --version)" = 10.9.9
+          test "$(offline "$rh" "$rd" deno --version | head -n1 | awk '{print $2}')" = 2.9.9
+          # Kernel network namespace must really differ.
+          test "$(readlink /proc/self/ns/net)" != "$(offline "$rh" "$rd" readlink /proc/self/ns/net)"
+          cd "$root"
+          test ! -e .npmrc
+          test ! -e "$edge/.npmrc"
+          test ! -e "$edge/supabase/functions/.npmrc"
+          python3 "$helper" locks "$root" "$binding"
+          online "$rh" "$rd" "$rn" npm ci --ignore-scripts --no-audit --no-fund
+          online "$rh" "$rd" "$rn" deno cache --frozen --lock=deno.lock --node-modules-dir=manual scripts/offchain-tonconnect-fixture.test.ts scripts/r5-wallet-device-session.test.ts scripts/offchain-attempt-recovery.test.ts scripts/admin-wallet-admission.test.ts scripts/marketplace-wallet-login.test.ts scripts/route-chunk-recovery.test.ts scripts/offchain-asset-selection.test.ts scripts/admin-support-tasks.test.ts scripts/wallet-feedback.test.ts scripts/ads-cpc-feedback.test.ts scripts/ads-deposit-feedback.test.ts scripts/ads-guest.test.ts scripts/ads-localization.test.ts scripts/ads-scheduler.test.ts scripts/language-pack-stability.test.ts scripts/public-catalog.test.ts scripts/username-listing-link.test.ts scripts/growth-workbook.test.ts
+          offline "$rh" "$rd" npm run build
+          python3 "$helper" locks "$root" "$binding"
+          echo 'W08_ROOT_FROZEN_BUILD_OK'
+          # Edge is the untouched sibling cloned BEFORE npm or root build.
+          python3 "$helper" clean "$edge" "$packet/final-tree.tsv"
+          python3 "$helper" locks "$edge" "$binding"
+          test ! -e "$edge/node_modules"
+          test ! -e "$edge/dist"
+          test ! -e "$scratch/node_modules"
+          test ! -e /tmp/node_modules
+          edge_cache_contents="$(sudo -u "$user" -- ls -A "$ed")"
+          test -z "$edge_cache_contents"
+          edge_home_contents="$(sudo -u "$user" -- ls -A "$eh")"
+          test -z "$edge_home_contents"
+          printf '%s  %s\n' d8c22d476819e31b7b6045a07b0c4c771f35cb1eb56daaa76022e369caf253b3 "$proposal" | sha256sum -c -
+          # The isolated UID owns the clean destination and performs the only scratch lock write.
+          edge_lock="$edge/supabase/functions/deno.lock"
+          test -f "$edge_lock"
+          test ! -L "$edge_lock"
+          sudo -u "$user" -- test -w "$edge_lock"
+          sudo -u "$user" -- cp -- "$proposal" "$edge_lock"
+          test "$(stat -c %u "$edge_lock")" = "$uid"
+          sudo -u "$user" -- cmp -- "$proposal" "$edge_lock"
+          cmp -- "$proposal" "$edge_lock"
+          cd "$edge"
+          online "$eh" "$ed" "$deps/edge-npm" python3 "$helper" metadata "$deps/zod-metadata.json" "$proposal"
+          # Use exact Node's bundled semver; no new dependency or evaluation of downloaded package code.
+          offline "$eh" "$ed" node -e 'const fs=require("node:fs");const semver=require(process.argv[1]);const m=JSON.parse(fs.readFileSync(process.argv[2]));if(!semver.validRange(m["@ton/ton"].zod_range)||!semver.satisfies(m.zod.version,m["@ton/ton"].zod_range)) { console.error("HOLD: official TON Zod range conflicts with proposal");process.exit(1) } console.log("official TON/Zod range satisfies proposal")' "$tools/node-v22.23.4-linux-x64/lib/node_modules/npm/node_modules/semver" "$deps/zod-metadata.json"
+          python3 "$helper" entries "$edge" "$binding" > "$ctrl/entries.txt"
+          mapfile -t entries < "$ctrl/entries.txt"
+          test "${#entries[@]}" -eq 61
+          online "$eh" "$ed" "$deps/edge-npm" deno cache --frozen --config supabase/functions/deno.json --lock=supabase/functions/deno.lock "${entries[@]}"
+          cmp -- "$proposal" supabase/functions/deno.lock
+          offline "$eh" "$ed" deno check --cached-only --frozen --config supabase/functions/deno.json --lock=supabase/functions/deno.lock "${entries[@]}"
+          i=0
+          for entry in "${entries[@]}"; do
+            printf -v n '%02d' "$i"
+            # deno info uses the same fixed graph, in the actual no-network namespace.
+            offline "$eh" "$ed" deno info --json --frozen-lockfile --config supabase/functions/deno.json --lock=supabase/functions/deno.lock "$entry" > "$graphs/$n.json"
+            chmod 444 "$graphs/$n.json"
+            i=$((i+1))
+          done
+          offline "$eh" "$ed" python3 "$helper" graph "$edge" "$ed" "$graphs" "$proposal" "$binding" "$deps/zod-metadata.json"
+          cmp -- "$proposal" supabase/functions/deno.lock
+          # All other Edge copy lock/config files still match the preserved source.
+          for f in package.json package-lock.json deno.lock supabase/functions/deno.json; do cmp -- "$f" "$clean/$f"; done
+          python3 "$helper" locks "$clean" "$binding"
+          python3 "$helper" locks "$root" "$binding"
+          python3 "$helper" clean "$clean" "$packet/final-tree.tsv"
+          # Report only allowlisted host names/count, never request paths or tokens.
+          sort "$RUNNER_TEMP/w08-registry-hosts.log" | uniq -c
+          echo 'W08_STAGE_A_QUALIFICATION_ONLY; NO_LOCK_ADOPTION; JOINT_VALIDATION_NOT_RUN'
+          # No SQL, business data, paid resource, artifact/cache upload or deployment.

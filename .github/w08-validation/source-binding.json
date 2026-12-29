@@ -1,0 +1,288 @@
+{
+  "repository": "jill0010/ton-marketplace",
+  "branch": "work/w08-release-verify-408319be",
+  "parent": "94472ecb9b7030f123e233b76071d4f7f2e192e0",
+  "parent_tree": "e8899bb0ad6ef6f24db4db442391ac630c15ab38",
+  "candidate_tree": "862ade0f6c02b8b8a9db5b83a80f5229396d084c",
+  "source_manifest_sha256": "a78579a5f2bb3f41bd11c2890bd36b375d9a441c2a9af744a9b057493f5a3ca8",
+  "pack_sha256": "87dd8de3911bfef6fe70cd778cc2cf6176feeefd5081ce31a9b6b3cf341bfff3",
+  "pack_name": "Freegment-W08-159-R4-Source-Only-REVIEW-ONLY-20261230.zip",
+  "pack_size": 292230,
+  "entries": {
+    "126-tree.tsv": {
+      "size": 229650,
+      "sha256": "101eb64f9961123b8ce5de41993e611c79c5d9852e9e83a7c080c49744533432"
+    },
+    "README-REVIEW-ONLY.md": {
+      "size": 431,
+      "sha256": "c11eec98b0a0b1ff5ec326aad16deb6cd2e01568aa8bf7783892d222794dcf97"
+    },
+    "SHA256SUMS": {
+      "size": 1920,
+      "sha256": "cf5a18e5398d986f8f103122207dc00785a47fa76331ed40697f488e472f8262"
+    },
+    "final-tree.tsv": {
+      "size": 231888,
+      "sha256": "a78579a5f2bb3f41bd11c2890bd36b375d9a441c2a9af744a9b057493f5a3ca8"
+    },
+    "materialize-review-only.py": {
+      "size": 3068,
+      "sha256": "effcc7fbb025fdccfc8cac2e7e6d85513e211fbbaa1e94cc797367030065f527"
+    },
+    "patches/01-Freegment-W08-R5-Contract-Retained-130-INTERMEDIATE-ONLY-20261228.patch": {
+      "size": 7196,
+      "sha256": "5e840a71dcd886b17264bc0d1a43d95b138ee11989b71cb7c9cca6d6c65c107f"
+    },
+    "patches/02-Freegment-W08-A-Legacy-Quote-REVIEW-ONLY-20261229.patch": {
+      "size": 17885,
+      "sha256": "841b1c8f95a6da45196fc53bf8bd0f67177bc9ae13027250d5ca60a8f6e26288"
+    },
+    "patches/03-Freegment-W08-A-Catalog-Quote-REVIEW-ONLY-20261229.patch": {
+      "size": 51054,
+      "sha256": "74c004f26e51bed097c9e044a8e9357c29072ae79cb78ba5c5cc15c2a6eb8f17"
+    },
+    "patches/04-Freegment-W08-A-Bounded-Catalog-REVIEW-ONLY-20261229.patch": {
+      "size": 33652,
+      "sha256": "a396d2b01acc3178400a3038045a0468d9583a97252b44c8330d0946b3a6df51"
+    },
+    "patches/05-Freegment-W08-A-Catalog-Source-Connection-REVIEW-ONLY-20261229.patch": {
+      "size": 59860,
+      "sha256": "2c22542871110187d455c71f125bb2dcadaf87407f4c13bfef42ac05ea8ec4ea"
+    },
+    "patches/06-Freegment-W08-A-Trusted-Catalog-REVIEW-ONLY-20261229.patch": {
+      "size": 52186,
+      "sha256": "b0310765659a5a2e5dd045832ef663161574057541f8f7b119e52198286f1d44"
+    },
+    "patches/07-Freegment-W08-A-Global-Gram-Rate-REVIEW-ONLY-20261229.patch": {
+      "size": 48895,
+      "sha256": "c614cdb13bb211d47ad2d79b43729188fbaa20d9b6f70e3402c21f7f91a7c340"
+    },
+    "patches/08-Freegment-W08-A-S01-S07-REVIEW-ONLY-20261229.patch": {
+      "size": 55795,
+      "sha256": "fa3f2562f4b175420518a64eeeb7e984fb9960858d37e2f088061689539f178c"
+    },
+    "patches/09-Freegment-W08-A-S-R2-Fixes-REVIEW-ONLY-20261229.patch": {
+      "size": 45404,
+      "sha256": "de27b6ac4841f8fa38349e64fa49a23a5efca0cf4943c5f0203af73e685e778a"
+    },
+    "patches/10-Freegment-W08-A-R3-Fixes-REVIEW-ONLY-20261230.patch": {
+      "size": 43566,
+      "sha256": "27e206e95d5cabe25d6cb550825a5efc40f8a85942c7a13737d849579f20eda3"
+    },
+    "patches/11-Freegment-W08-A-R4-Expiry-Fix-REVIEW-ONLY-20261230.patch": {
+      "size": 17784,
+      "sha256": "c5b8a5cbcb36b047fdc4ff1368e77d76ae284f1587ffb49b77eb40ff600aafef"
+    },
+    "reconstruction.json": {
+      "size": 3695,
+      "sha256": "4852de5692a406113c82a1c4c29f99d7e39a9e74f0b861bf6aa5b7b9ef245885"
+    }
+  },
+  "reconstruction": {
+    "repository": "jill0010/ton-marketplace",
+    "candidate_commit": "7c3d4cf8e6bf302850b74924cbd55a72e17f544f",
+    "candidate_tree": "39c8f6ef47375c7923d59775a883031cd20b279b",
+    "production_commit": "4d9f496f15821e6bc50c2400d597eaa4d43db569",
+    "production_tree": "33cc27ad86f91f01fdaf1c6b7ea0c4ac61725171",
+    "base_tree": "408319be830877803fb52dab6af5b70f5fed74ef",
+    "base_records": 2102,
+    "final_tree": "862ade0f6c02b8b8a9db5b83a80f5229396d084c",
+    "final_records": 2127,
+    "delta": {
+      "M": 75,
+      "A": 84,
+      "D": 0
+    },
+    "patches": [
+      {
+        "file": "patches/01-Freegment-W08-R5-Contract-Retained-130-INTERMEDIATE-ONLY-20261228.patch",
+        "sha256": "5e840a71dcd886b17264bc0d1a43d95b138ee11989b71cb7c9cca6d6c65c107f",
+        "expected_tree": "c362981e354e2b3de7d2dc5d7628f3536d93794b"
+      },
+      {
+        "file": "patches/02-Freegment-W08-A-Legacy-Quote-REVIEW-ONLY-20261229.patch",
+        "sha256": "841b1c8f95a6da45196fc53bf8bd0f67177bc9ae13027250d5ca60a8f6e26288",
+        "expected_tree": "56b7bde97c471cb9524713df26ced0b0cbf97e32"
+      },
+      {
+        "file": "patches/03-Freegment-W08-A-Catalog-Quote-REVIEW-ONLY-20261229.patch",
+        "sha256": "74c004f26e51bed097c9e044a8e9357c29072ae79cb78ba5c5cc15c2a6eb8f17",
+        "expected_tree": "fa5799b1d4be12e239af273c9203925dcf2eb027"
+      },
+      {
+        "file": "patches/04-Freegment-W08-A-Bounded-Catalog-REVIEW-ONLY-20261229.patch",
+        "sha256": "a396d2b01acc3178400a3038045a0468d9583a97252b44c8330d0946b3a6df51",
+        "expected_tree": "c1107c4d8eaa564be2e957d558c61af12d4d1768"
+      },
+      {
+        "file": "patches/05-Freegment-W08-A-Catalog-Source-Connection-REVIEW-ONLY-20261229.patch",
+        "sha256": "2c22542871110187d455c71f125bb2dcadaf87407f4c13bfef42ac05ea8ec4ea",
+        "expected_tree": "d04b0185400d09cdc70972ff6fc88915a11d5dc0"
+      },
+      {
+        "file": "patches/06-Freegment-W08-A-Trusted-Catalog-REVIEW-ONLY-20261229.patch",
+        "sha256": "b0310765659a5a2e5dd045832ef663161574057541f8f7b119e52198286f1d44",
+        "expected_tree": "5969d124fefe69329ab7ae0d64a697679bb77e79"
+      },
+      {
+        "file": "patches/07-Freegment-W08-A-Global-Gram-Rate-REVIEW-ONLY-20261229.patch",
+        "sha256": "c614cdb13bb211d47ad2d79b43729188fbaa20d9b6f70e3402c21f7f91a7c340",
+        "expected_tree": "0b86ee4ce263e770e2d71934b2f2eab90a422349"
+      },
+      {
+        "file": "patches/08-Freegment-W08-A-S01-S07-REVIEW-ONLY-20261229.patch",
+        "sha256": "fa3f2562f4b175420518a64eeeb7e984fb9960858d37e2f088061689539f178c",
+        "expected_tree": "72986dae760edef88ff53132284db7a2e70bae43"
+      },
+      {
+        "file": "patches/09-Freegment-W08-A-S-R2-Fixes-REVIEW-ONLY-20261229.patch",
+        "sha256": "de27b6ac4841f8fa38349e64fa49a23a5efca0cf4943c5f0203af73e685e778a",
+        "expected_tree": "cd41c1af04b8dd09a0c086bdfb23092e983cae47"
+      },
+      {
+        "file": "patches/10-Freegment-W08-A-R3-Fixes-REVIEW-ONLY-20261230.patch",
+        "sha256": "27e206e95d5cabe25d6cb550825a5efc40f8a85942c7a13737d849579f20eda3",
+        "expected_tree": "3ee853e0a6ffde577b6b0fe494e91f6c56f2b371"
+      },
+      {
+        "file": "patches/11-Freegment-W08-A-R4-Expiry-Fix-REVIEW-ONLY-20261230.patch",
+        "sha256": "c5b8a5cbcb36b047fdc4ff1368e77d76ae284f1587ffb49b77eb40ff600aafef",
+        "expected_tree": "862ade0f6c02b8b8a9db5b83a80f5229396d084c"
+      }
+    ],
+    "proof": "Historical base: 2102 mode/blob/path triples matched two pinned remote snapshots in S review. Ten prior frozen patches preserved; 11th incremental patch verified by A copied Git index and 3-file byte reverse/forward. Partial materialization only (81 local files). Full materialization / checkout / runtime NOT_RUN. Source-only bundle REVIEW_ONLY, no transport or execution approval."
+  },
+  "lock_identity": {
+    "package.json": {
+      "sha256": "092f22dd23ca65bd168467e595cc3734c58f36d1c18e6f7e239d748474a06148",
+      "blob": "5bc1d01c058ebb54211a0f2f8bd84f63e113c789"
+    },
+    "package-lock.json": {
+      "sha256": "7345aaa66524fdc941e431f9af472bad478175129a52ad2fb82cdde253096997",
+      "blob": "0d37e33ad2a926fa9bd908fcc31e541d902d7857"
+    },
+    "deno.lock": {
+      "sha256": "f8290962a041b188d869187ce9cc772bca55bda6ce02d0a7cab92b6c0bb329a0",
+      "blob": "bb3e221261590350ecd80e6550476dd66943ffbe"
+    },
+    "supabase/functions/deno.lock": {
+      "sha256": "fda47526a676d50551e9a66b76b769ffcea11bca92aaecb35f6cae1c40694083",
+      "blob": "599f1a104e66e886531d5051df7b098b1c792884"
+    },
+    "supabase/functions/deno.json": {
+      "sha256": "1c4b3eee753cac4872754c777a9ea20df5836d5780f8d10816c55f5bcaa73523",
+      "blob": "3204233997f28be609c8c643c65b61ce53234879"
+    }
+  },
+  "four_public_source_reads": {
+    "scripts/offchain-p34-release-block.test.mjs": {
+      "sha256": "f6ce71b0c63bb958e03d88f67c06e728c7b22b5ec8bb9f8e4c7c55cce4a2b8e9",
+      "blob": "0dc63c37a3488f25e07b0be97f3a65d1ef720283"
+    },
+    "supabase/functions/deno.json": {
+      "sha256": "1c4b3eee753cac4872754c777a9ea20df5836d5780f8d10816c55f5bcaa73523",
+      "blob": "3204233997f28be609c8c643c65b61ce53234879"
+    },
+    "supabase/operations/v4-admin-controls.sql": {
+      "sha256": "718678d32d1080437123baaa339dab7a52bae279793f7a619198d5f43c58ac6f",
+      "blob": "0b16567e66b751afe835fc7377185638ba0c5085"
+    },
+    "supabase/operations/v4-production-database.fixture.sql": {
+      "sha256": "2ffb57b7ad5dcd259d6cc3d611ad4ce3b08b4e12f0a661e5a8eaeb13a394fa0f",
+      "blob": "c42546e2bcfaf99f9519199ef0ab85ed4af4e32d"
+    }
+  },
+  "edge_entrypoint_count": 61,
+  "owner_accepted_gate_run": 52615020693,
+  "owner_accepted_wait_seconds": 1328,
+  "source_upload": "NOT_AUTHORIZED",
+  "actual_joint_validation": "HOLD",
+  "security_review": "REVIEW_REQUIRED",
+  "remote_refs_actual_read": {
+    "work/w08-release-verify-408319be": "94472ecb9b7030f123e233b76071d4f7f2e192e0",
+    "feature/v4-consolidated": "7c3d4cf8e6bf302850b74924cbd55a72e17f544f",
+    "feature/v4-unified": "4d9f496f15821e6bc50c2400d597eaa4d43db569"
+  },
+  "stage_a": {
+    "batch": "W08-159-R4-STAGE-A-20261230-01",
+    "mode": "single public source qualification; no business execution",
+    "edge_entrypoints": [
+      "supabase/functions/admin-complete-manual-product-delivery/index.ts",
+      "supabase/functions/admin-confirm-usdt-payment/index.ts",
+      "supabase/functions/admin-index-v3-mainnet-orders/index.ts",
+      "supabase/functions/admin-inspect-marketplace-v2-order/index.ts",
+      "supabase/functions/admin-marketplace-orders/index.ts",
+      "supabase/functions/admin-nft-auctions-read/index.ts",
+      "supabase/functions/admin-observe-marketplace-v2/index.ts",
+      "supabase/functions/admin-premium-order-action/index.ts",
+      "supabase/functions/admin-preview-marketplace-processing-reserve/index.ts",
+      "supabase/functions/admin-product-management/index.ts",
+      "supabase/functions/admin-reconcile-v3-mainnet-orders/index.ts",
+      "supabase/functions/admin-reconcile-v3-testnet-orders/index.ts",
+      "supabase/functions/admin-resolve-marketplace-v2-payment-root/index.ts",
+      "supabase/functions/admin-resolve-nft/index.ts",
+      "supabase/functions/admin-verify-marketplace-v2-payment/index.ts",
+      "supabase/functions/create-gram-premium-order/index.ts",
+      "supabase/functions/create-manual-product-order/index.ts",
+      "supabase/functions/create-premium-order/index.ts",
+      "supabase/functions/create-usdt-premium-order/index.ts",
+      "supabase/functions/create-v4-premium-stablecoin-order/index.ts",
+      "supabase/functions/getgems-catalog-sync/index.ts",
+      "supabase/functions/gift-public-details/index.ts",
+      "supabase/functions/marketplace-order-history/index.ts",
+      "supabase/functions/marketplace-v2-state/index.ts",
+      "supabase/functions/marketplace-v3-mainnet-order-status/index.ts",
+      "supabase/functions/marketplace-v3-mainnet-purchase-intent/index.ts",
+      "supabase/functions/marketplace-v3-mainnet-readonly/index.ts",
+      "supabase/functions/marketplace-v3-testnet-readonly/index.ts",
+      "supabase/functions/nft-wallet-assets/index.ts",
+      "supabase/functions/publish-nft-product/index.ts",
+      "supabase/functions/telegram-nft-index-sync/index.ts",
+      "supabase/functions/telegram-user-profile/index.ts",
+      "supabase/functions/ton-proof-challenge/index.ts",
+      "supabase/functions/ton-proof-status/index.ts",
+      "supabase/functions/ton-proof-verify/index.ts",
+      "supabase/functions/v3-mainnet-payment-finality/index.ts",
+      "supabase/functions/v3-mainnet-settlement-sign/index.ts",
+      "supabase/functions/v4-ads-finality/index.ts",
+      "supabase/functions/v4-ads-moderation-worker/index.ts",
+      "supabase/functions/v4-ads/index.ts",
+      "supabase/functions/v4-auto-rate/index.ts",
+      "supabase/functions/v4-customer-mini-app/index.ts",
+      "supabase/functions/v4-negotiation-finality/index.ts",
+      "supabase/functions/v4-negotiation/index.ts",
+      "supabase/functions/v4-nft-auctions/index.ts",
+      "supabase/functions/v4-offchain-catalog/index.ts",
+      "supabase/functions/v4-offchain-delivery/index.ts",
+      "supabase/functions/v4-offchain-observer/index.ts",
+      "supabase/functions/v4-ops-nft-lookup/index.ts",
+      "supabase/functions/v4-ops-telegram-login/index.ts",
+      "supabase/functions/v4-ops-wallet-login/index.ts",
+      "supabase/functions/v4-ops-wallet-step/index.ts",
+      "supabase/functions/v4-ops-wallet-verify/index.ts",
+      "supabase/functions/v4-premium-customer-orders/index.ts",
+      "supabase/functions/v4-premium-stablecoin-observer/index.ts",
+      "supabase/functions/v4-premium-stablecoin-status/index.ts",
+      "supabase/functions/v4-telegram-login/index.ts",
+      "supabase/functions/verify-gram-premium-payment/index.ts",
+      "supabase/functions/verify-manual-product-payment/index.ts",
+      "supabase/functions/verify-usdt-payment/index.ts",
+      "supabase/functions/verify-v4-premium-stablecoin-payment/index.ts"
+    ],
+    "edge_entrypoints_sha256": "3ba0414c71a0bddcd9ae477c30eb1c2bee7c07908020f7de6fba920075a11488",
+    "scratch_graph_sha256": "d8c22d476819e31b7b6045a07b0c4c771f35cb1eb56daaa76022e369caf253b3",
+    "node_version": "22.23.4",
+    "npm_version": "10.9.9",
+    "deno_version": "2.9.9",
+    "deno_official_zip_sha256": "96d071a7efe3104f3aab665ea4cfd7be8268a9b0e1ecdb4648b0108da91dd909",
+    "deno_official_zip_bytes": 43134427,
+    "official_package_hosts": [
+      "registry.npmjs.org",
+      "jsr.io"
+    ],
+    "runner": "ubuntu-24.04",
+    "timeout_minutes": 30,
+    "business_credentials": 0,
+    "added_cost_usd_cap": 0
+  }
+}

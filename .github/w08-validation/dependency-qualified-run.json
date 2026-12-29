@@ -1,0 +1,33 @@
+{
+  "batch": "W08-159-R4-STAGE-A-20261230-02",
+  "candidate_tree": "862ade0f6c02b8b8a9db5b83a80f5229396d084c",
+  "files": {
+    ".github/w08-validation/edge-graph-qualification.UNVERIFIED.REVIEW-ONLY.lock.json": {
+      "bytes": 14785,
+      "git_blob": "a168c2d58a9f43b2f86997875ed51a8ad28643c9",
+      "sha256": "d8c22d476819e31b7b6045a07b0c4c771f35cb1eb56daaa76022e369caf253b3"
+    },
+    ".github/w08-validation/source-binding.json": {
+      "bytes": 14178,
+      "git_blob": "6d8ebadc4511160b9bb64a7fa36d0f3604f72dae",
+      "sha256": "82a75fad8eca9d696c0ca7b3317d48632e9000ba7f83bc2a62349a04b60f0520"
+    },
+    ".github/w08-validation/source/Freegment-W08-159-R4-Source-Only-REVIEW-ONLY-20261230.zip": {
+      "bytes": 292230,
+      "git_blob": "7ccb8470aadb718e250f40d86dc1c3f06258e7ce",
+      "sha256": "87dd8de3911bfef6fe70cd778cc2cf6176feeefd5081ce31a9b6b3cf341bfff3"
+    },
+    ".github/w08-validation/verify_frozen_pack.py": {
+      "bytes": 23102,
+      "git_blob": "c78500a05dcd19b210b6df33f50afa0cad881da9",
+      "sha256": "53fee1eac8b124bd402a03038bc4e9aa419e7f216f5f27a6e0795d18142ef40b"
+    },
+    ".github/workflows/w08-source-dependency-qualification.yml": {
+      "bytes": 15322,
+      "git_blob": "9ed0d3e43fa6aeaad4ad9b84791a8de9c4a72d7f",
+      "sha256": "c5600f06318ec1d59f2b2ccf1357927209f81a7e7c556f56c047eaab206c7903"
+    }
+  },
+  "operation": "single-stage-a-source-qualification",
+  "parent": "94472ecb9b7030f123e233b76071d4f7f2e192e0"
+}

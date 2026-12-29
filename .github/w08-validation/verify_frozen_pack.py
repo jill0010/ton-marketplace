@@ -1,0 +1,349 @@
+#!/usr/bin/env python3
+"""Stage A control. Offline verification functions and explicitly invoked isolated qualification helpers."""
+import hashlib, json, stat, sys, zipfile
+from pathlib import Path, PurePosixPath
+SHA='87dd8de3911bfef6fe70cd778cc2cf6176feeefd5081ce31a9b6b3cf341bfff3'
+TREE='862ade0f6c02b8b8a9db5b83a80f5229396d084c'
+MANIFEST='a78579a5f2bb3f41bd11c2890bd36b375d9a441c2a9af744a9b057493f5a3ca8'
+def digest(b): return hashlib.sha256(b).hexdigest()
+def require(p, reason):
+    if not p: raise ValueError(reason)
+def examine(z, entries):
+    names=z.namelist()
+    require(len(names)==len(set(names))==17 and set(names)==set(entries),'exact archive entries')
+    require(sum(x.file_size for x in z.infolist())<=1_000_000,'uncompressed limit')
+    for i in z.infolist():
+        p=PurePosixPath(i.filename)
+        require(not p.is_absolute() and '..' not in p.parts and '\\' not in i.filename and not i.is_dir(),'unsafe path')
+        kind=stat.S_IFMT(i.external_attr>>16)
+        require(kind in (0,stat.S_IFREG) and not i.flag_bits&1,'nonregular or encrypted')
+        require(i.file_size==entries[i.filename]['size'],'size mismatch')
+        require(digest(z.read(i))==entries[i.filename]['sha256'],'entry digest mismatch')
+    lines=z.read('SHA256SUMS').decode().splitlines()
+    require(len(lines)==16,'checksum count')
+    parsed=dict((p,h) for h,p in (x.split('  ',1) for x in lines))
+    require(parsed=={p:v['sha256'] for p,v in entries.items() if p!='SHA256SUMS'},'checksum manifest')
+    m=json.loads(z.read('reconstruction.json'))
+    require(m['final_tree']==TREE and m['final_records']==2127 and len(m['patches'])==11,'frozen identity')
+    f=z.read('final-tree.tsv')
+    require(digest(f)==MANIFEST and len(f.splitlines())==2127,'tree manifest identity')
+    return {'entries':len(names),'patches':len(m['patches']),'tree_records':len(f.splitlines()),'uncompressed_bytes':sum(i.file_size for i in z.infolist())}
+def verify(p, contract):
+    require(p.stat().st_size==292230,'archive size mismatch')
+    require(digest(p.read_bytes())==SHA==contract['pack_sha256'],'archive SHA256 mismatch')
+    with zipfile.ZipFile(p) as z:
+        return examine(z,contract['entries'])
+
+# Exact one-use batch contract; no embedded self-referential Git hash.
+import os, re, subprocess, urllib.parse
+BATCH='W08-159-R4-STAGE-A-20261230-02'
+PARENT='94472ecb9b7030f123e233b76071d4f7f2e192e0'
+PARENT_TREE='e8899bb0ad6ef6f24db4db442391ac630c15ab38'
+BRANCH='refs/heads/work/w08-release-verify-408319be'
+MARKER='.github/w08-validation/dependency-qualified-run.json'
+BASE='.github/w08-validation/'
+PATHS={
+    MARKER,
+    '.github/workflows/w08-source-dependency-qualification.yml',
+    BASE+'source/Freegment-W08-159-R4-Source-Only-REVIEW-ONLY-20261230.zip',
+    BASE+'verify_frozen_pack.py',
+    BASE+'source-binding.json',
+    BASE+'edge-graph-qualification.UNVERIFIED.REVIEW-ONLY.lock.json',
+}
+PACKAGE_HOSTS={'registry.npmjs.org','jsr.io'}
+def git(repo,*args):
+    return subprocess.check_output(['git','-C',str(repo),*args],text=True).strip()
+def bind_event(repo, event, environ):
+    require(environ.get('GITHUB_REPOSITORY')=='jill0010/ton-marketplace','repo')
+    require(environ.get('GITHUB_REF')==BRANCH and environ.get('GITHUB_EVENT_NAME')=='push','event/ref')
+    require(environ.get('GITHUB_RUN_ATTEMPT')=='1','single first attempt')
+    head=git(repo,'rev-parse','HEAD')
+    require(event.get('before')==PARENT and event.get('after')==head==environ.get('GITHUB_SHA'),'before/after SHA')
+    require(event.get('ref')==BRANCH and not event.get('forced') and not event.get('deleted') and not event.get('created'),'non-force push')
+    require(git(repo,'rev-list','--parents','-n','1','HEAD').split()==[head,PARENT],'one exact parent')
+    require(git(repo,'rev-parse',PARENT+'^{tree}')==PARENT_TREE,'parent tree')
+    raw=git(repo,'diff-tree','--no-commit-id','-r','--name-status',PARENT,head)
+    require(set(raw.splitlines())=={'A\t'+p for p in PATHS} and len(raw.splitlines())==6,'exact six additions')
+    marker=json.loads((repo/MARKER).read_text())
+    require(marker.get('batch')==BATCH and marker.get('parent')==PARENT and marker.get('candidate_tree')==TREE,'marker identity')
+    require(marker.get('operation')=='single-stage-a-source-qualification' and set(marker.get('files',{}))==PATHS-{MARKER},'marker scope')
+    for p in PATHS:
+        f=repo/p
+        row=git(repo,'ls-tree','HEAD','--',p)
+        require(row.startswith('100644 blob ') and row.endswith('\t'+p),'ordinary tracked blob')
+        require(f.is_file() and not f.is_symlink(),'ordinary local path')
+        body=f.read_bytes()
+        blob=hashlib.sha1(b'blob '+str(len(body)).encode()+b'\0'+body).hexdigest()
+        require(row.split()[2]==blob,'checkout byte binding')
+        if p!=MARKER:
+            require(marker['files'][p]=={'sha256':digest(body),'bytes':len(body),'git_blob':blob},'bound marker payload')
+    require(git(repo,'status','--porcelain')=='','clean event checkout')
+    print(json.dumps({'stage':'event_binding','batch':BATCH,'head':head,'parent':PARENT,'tree':git(repo,'rev-parse','HEAD^{tree}'),'paths':6,'marker_sha256':digest((repo/MARKER).read_bytes())},sort_keys=True))
+
+def clean_source(src, manifest):
+    """Check real filesystem against frozen paths, mode and Git blob IDs."""
+    require(src.is_dir() and not src.is_symlink(),'source root')
+    rows={}
+    for line in manifest.read_text().splitlines():
+        meta,p=line.split('\t',1)
+        mode,typ,blob=meta.split()
+        require(typ=='blob' and mode in ('100644','100755'),'regular source only')
+        require(p not in rows and not PurePosixPath(p).is_absolute() and '..' not in PurePosixPath(p).parts,'source path')
+        rows[p]=(mode,blob)
+    files={}
+    for root,dirs,names in os.walk(src,followlinks=False):
+        for name in dirs:
+            d=Path(root)/name
+            require(not d.is_symlink() and name not in ('node_modules','.git','dist'),'untrusted generated dir')
+        for name in names:
+            f=Path(root)/name;p=f.relative_to(src).as_posix()
+            require(f.is_file() and not f.is_symlink() and p in rows,'unknown or nonregular source file')
+            b=f.read_bytes()
+            files[p]=('100755' if f.stat().st_mode&0o111 else '100644',hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest())
+    require(files==rows,'materialized filesystem manifest')
+    return len(files)
+
+def lock_bytes(root,binding):
+    for p,ident in binding['lock_identity'].items():
+        require(digest((root/p).read_bytes())==ident['sha256'],'original lock/config drift: '+p)
+
+def edge_list(q,binding):
+    paths=sorted(p.relative_to(q).as_posix() for p in (q/'supabase/functions').glob('*/index.ts') if p.is_file())
+    expect=binding['stage_a']['edge_entrypoints']
+    require(paths==expect and len(paths)==61,'exact Edge entries')
+    require(digest(('\n'.join(paths)+'\n').encode())==binding['stage_a']['edge_entrypoints_sha256'],'Edge entry digest')
+    return paths
+
+def safe_url(url,hosts):
+    u=urllib.parse.urlsplit(url)
+    require(u.scheme=='https' and u.hostname in hosts and u.port in (None,443) and not u.username and not u.password,'unapproved HTTPS origin')
+    return u
+def fetch_https(url, dest, permitted, limit):
+    """Trusted fixed URL fetch; no env credentials, arbitrary mirror or unapproved redirect."""
+    import urllib.request, ssl
+    class BoundedRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self,req,fp,code,msg,headers,newurl):
+            safe_url(newurl,permitted)
+            return super().redirect_request(req,fp,code,msg,headers,newurl)
+    safe_url(url,permitted)
+    op=urllib.request.build_opener(urllib.request.ProxyHandler({}),BoundedRedirect(),urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+    n=0
+    with op.open(urllib.request.Request(url,headers={'User-Agent':'Freegment-W08-stage-a-qualification'}),timeout=45) as r,dest.open('xb') as f:
+        safe_url(r.geturl(),permitted)
+        while True:
+            c=r.read(65536)
+            if not c:break
+            n+=len(c);require(n<=limit,'download byte limit')
+            f.write(c)
+    return n
+
+def acquire_tools(root, contract):
+    # Controller fetches only these fixed official paths, with TLS and checksum verification.
+    v=contract['stage_a'];root.mkdir(mode=0o700)
+    nv=v['node_version'];dv=v['deno_version']
+    require(nv=='22.23.4' and dv=='2.9.9','fixed tool versions')
+    node_name=f'node-v{nv}-linux-x64.tar.xz'
+    prefix=f'https://nodejs.org/dist/v{nv}/'
+    sums=root/'SHASUMS256.txt';tar=root/node_name
+    fetch_https(prefix+'SHASUMS256.txt',sums,{'nodejs.org'},100_000)
+    match=[x.split()[0] for x in sums.read_text().splitlines() if len(x.split())==2 and x.split()[1].lstrip('*')==node_name]
+    require(len(match)==1 and re.fullmatch('[a-f0-9]{64}',match[0]),'official Node checksum record')
+    fetch_https(prefix+node_name,tar,{'nodejs.org'},80_000_000)
+    require(digest(tar.read_bytes())==match[0],'Node archive digest')
+    subprocess.run(['tar','--no-same-owner','--no-same-permissions','-xJf',str(tar),'-C',str(root)],check=True)
+    deno_zip=root/'deno.zip'
+    size=fetch_https(f'https://github.com/denoland/deno/releases/download/v{dv}/deno-x86_64-unknown-linux-gnu.zip',deno_zip,{'github.com','release-assets.githubusercontent.com','objects.githubusercontent.com'},v['deno_official_zip_bytes'])
+    require(size==v['deno_official_zip_bytes'] and digest(deno_zip.read_bytes())==v['deno_official_zip_sha256'],'Deno release pinned digest')
+    with zipfile.ZipFile(deno_zip) as z:
+        require(z.namelist()==['deno'] and z.getinfo('deno').file_size<200_000_000,'Deno archive exact member')
+        (root/'deno').write_bytes(z.read('deno'))
+    (root/'deno').chmod(0o755)
+    print(json.dumps({'stage':'tools','node_archive_sha256':match[0],'deno_archive_sha256':v['deno_official_zip_sha256'],'node_checksum_origin':'nodejs.org','deno_digest_origin':'denoland/deno GitHub release asset'},sort_keys=True))
+
+def proxy_authority(method,authority):
+    require(method=='CONNECT','CONNECT only')
+    require(authority in {h+':443' for h in PACKAGE_HOSTS},'registry HTTPS allowlist')
+    return authority.rsplit(':',1)[0]
+
+def serve_proxy(port):
+    """Loopback CONNECT-only proxy. Restricted runner UID may reach ONLY this port."""
+    import http.server, socket, select, ipaddress, threading, time
+    class Handler(http.server.BaseHTTPRequestHandler):
+        timeout=30
+        def log_message(self,*args): pass
+        def do_CONNECT(self):
+            try: host=proxy_authority(self.command,self.path)
+            except ValueError:
+                print('registry proxy rejected destination',flush=True)
+                self.send_error(403);return
+            upstream=None
+            try:
+                addresses=socket.getaddrinfo(host,443,type=socket.SOCK_STREAM)
+                require(bool(addresses),'registry DNS')
+                # Do not connect to local or reserved destinations.
+                for family,typ,proto,_,addr in addresses:
+                    require(ipaddress.ip_address(addr[0]).is_global,'registry public address')
+                family,typ,proto,_,addr=addresses[0]
+                upstream=socket.socket(family,typ,proto);upstream.settimeout(20);upstream.connect(addr)
+                require(ipaddress.ip_address(upstream.getpeername()[0]).is_global,'registry peer')
+                print('registry CONNECT '+host,flush=True)
+                self.send_response(200,'Connection established');self.end_headers()
+                sockets=[self.connection,upstream]
+                while True:
+                    ready,_,_=select.select(sockets,[],[],60)
+                    if not ready:break
+                    for a in ready:
+                        data=a.recv(65536)
+                        if not data:return
+                        (upstream if a is self.connection else self.connection).sendall(data)
+            except (OSError,ValueError):
+                print('registry connection stopped',flush=True)
+            finally:
+                if upstream:upstream.close()
+        def do_GET(self): self.send_error(403)
+        do_POST=do_GET
+    http.server.ThreadingHTTPServer(('127.0.0.1',port),Handler).serve_forever()
+
+def registry_metadata(output,graph_path):
+    """Execute only under the restricted UID/HTTPS proxy in the actual runner."""
+    import urllib.request,ssl
+    g=json.loads(graph_path.read_text())
+    op=urllib.request.build_opener(urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+    sources={}
+    for name,version,key in [('@ton/ton','16.3.0',next(k for k in g['npm'] if k.startswith('@ton/ton@16.3.0_'))),('zod','4.6.6','zod@4.6.6')]:
+        url='https://registry.npmjs.org/'+urllib.parse.quote(name,safe='')+'/'+version
+        with op.open(urllib.request.Request(url,headers={'User-Agent':'Freegment-W08-stage-a-qualification'}),timeout=30) as response:
+            safe_url(response.geturl(),{'registry.npmjs.org'})
+            data=response.read(1_000_001)
+        require(len(data)<=1_000_000,'npm metadata bound')
+        m=json.loads(data)
+        require(m['name']==name and m['version']==version,'official package identity')
+        require(m['dist']['integrity']==g['npm'][key]['integrity'],'official npm integrity discrepancy')
+        safe_url(m['dist']['tarball'],{'registry.npmjs.org'})
+        sources[name]={'version':version,'integrity':m['dist']['integrity'],'zod_range':m.get('dependencies',{}).get('zod'),'origin':'registry.npmjs.org'}
+    require(isinstance(sources['@ton/ton']['zod_range'],str),'missing official dependency range')
+    output.write_text(json.dumps(sources,sort_keys=True)+'\n')
+    print(json.dumps({'stage':'official_metadata','metadata':sources},sort_keys=True))
+
+def graph_receipt(q,cache,graphs,proposal,contract,metadata):
+    """Offline comparison of 61 actual deno info JSON outputs. Unrecognized format stops."""
+    g=json.loads(proposal.read_text()); expected=edge_list(q,contract)
+    snapshots=set(); reached=set(); jsr_reached=set(); ton_snapshot=set(); ton_reached=set()
+    for i,entry in enumerate(expected):
+        d=json.loads((graphs/f'{i:02d}.json').read_text())
+        require(isinstance(d.get('npmPackages',{}),dict) and isinstance(d.get('modules'),list),'unsupported deno info format')
+        require(d.get('roots')==[(q/entry).resolve().as_uri()],'graph root mismatch')
+        packages=d.get('npmPackages',{})
+        ids=set(); edges={}; ton_here=set(); module_jsr={}
+        for key,record in packages.items():
+            key=key.removeprefix('npm:')
+            require(key in g['npm'],'actual npm resolution outside proposal')
+            require(isinstance(record.get('localPath'),str),'npm local path missing')
+            local=Path(record['localPath']).resolve()
+            require(local.is_relative_to(cache.resolve()) or (local.is_relative_to(q.resolve()) and 'node_modules' in local.relative_to(q.resolve()).parts),'npm source outside clean cache')
+            pkg=json.loads((local/'package.json').read_text())
+            m=re.fullmatch(r'(@[^/]+/[^@]+|[^@]+)@([^@_]+)(?:_.*)?',key)
+            require(m and (pkg['name'],pkg['version'])==m.groups(),'actual npm package mismatch')
+            ids.add(key)
+            # Deno 2.9.9 info.rs serializes the entire npm resolution snapshot here,
+            # including packages unrelated to this entry. Edges are package IDs.
+            deps=record.get('dependencies')
+            require(isinstance(deps,list) and all(isinstance(x,str) for x in deps),'actual npm snapshot dependency schema')
+            edges[key]={x.removeprefix('npm:') for x in deps}
+            if key.startswith('@ton/ton@16.3.0_'):
+                found={v for v in edges[key] if v.startswith('zod@')}
+                require(found=={'zod@4.6.6'},'actual TON resolved Zod mismatch')
+                require(pkg.get('dependencies',{}).get('zod')==metadata['@ton/ton']['zod_range'],'TON package range mismatch')
+                ton_here.add(key)
+        require(all(v<=ids for v in edges.values()),'npm snapshot dependency absent')
+        modules={}
+        for mod in d['modules']:
+            require(not mod.get('error'),'module resolution error')
+            spec=mod.get('specifier','')
+            require(isinstance(spec,str) and spec not in modules,'duplicate or invalid graph module')
+            modules[spec]=mod
+            if spec.startswith('https://'):
+                u=safe_url(spec,{'jsr.io'})
+                m=re.match(r'^/(@[^/]+/[^/]+)/([^/]+)/',u.path)
+                require(m is not None,'unknown JSR module path')
+                k=m.group(1)+'@'+m.group(2)
+                require(k in g['jsr'],'actual JSR outside proposal')
+                module_jsr[spec]=k
+            elif spec.startswith('file:'):
+                f=Path(urllib.parse.unquote(urllib.parse.urlsplit(spec).path)).resolve()
+                require(f.is_relative_to(q.resolve()) or f.is_relative_to(cache.resolve()),'module outside clean source/cache')
+            elif spec.startswith('npm:'):
+                require(mod.get('kind')=='npm' and isinstance(mod.get('npmPackage'),str) and mod['npmPackage'].removeprefix('npm:') in ids,'npm module without resolved package identity')
+            else: require(spec.startswith(('node:','jsr:')),'unapproved module scheme')
+        redirects=d.get('redirects',{})
+        require(isinstance(redirects,dict) and all(isinstance(k,str) and isinstance(v,str) for k,v in redirects.items()),'unsupported graph redirects')
+        def resolve(spec):
+            seen=set()
+            while spec in redirects:
+                require(spec not in seen,'graph redirect cycle')
+                seen.add(spec); spec=redirects[spec]
+            require(spec in modules,'resolved graph module absent')
+            return spec
+        def targets(resolution):
+            if resolution is None: return []
+            require(isinstance(resolution,dict) and isinstance(resolution.get('specifier'),str) and not resolution.get('error'),'unsupported or failed graph edge')
+            return [resolution['specifier']]
+        # Walk only the given entry's resolved code/type graph. npmPackage is
+        # emitted on npm modules and npm import edges by Deno 2.9.9 info.rs.
+        # The snapshot supplies transitive package edges, not the entry seeds.
+        pending=[d['roots'][0]]; visited=set(); seeds=set(); entry_jsr=set()
+        while pending:
+            spec=resolve(pending.pop())
+            if spec in visited: continue
+            visited.add(spec); mod=modules[spec]
+            if spec in module_jsr: entry_jsr.add(module_jsr[spec])
+            if mod.get('kind')=='npm':
+                require(spec.startswith('npm:') and isinstance(mod.get('npmPackage'),str) and mod['npmPackage'].removeprefix('npm:') in ids,'reachable npm module identity')
+                seeds.add(mod['npmPackage'].removeprefix('npm:'))
+            dependencies=mod.get('dependencies',[])
+            require(isinstance(dependencies,list),'unsupported module edges')
+            for dep in dependencies:
+                require(isinstance(dep,dict),'unsupported module dependency')
+                outgoing=targets(dep.get('code'))+targets(dep.get('types'))
+                pending.extend(outgoing)
+                if 'npmPackage' in dep:
+                    pkg=dep['npmPackage']
+                    require(isinstance(pkg,str) and pkg.removeprefix('npm:') in ids and bool(outgoing),'npm dependency lacks resolved graph edge')
+                    pk=pkg.removeprefix('npm:')
+                    require(any(modules[resolve(t)].get('kind')=='npm' and modules[resolve(t)].get('npmPackage','').removeprefix('npm:')==pk for t in outgoing),'npm dependency identity disagrees with resolved module')
+                    seeds.add(pk)
+            if 'typesDependency' in mod:
+                td=mod['typesDependency']
+                require(isinstance(td,dict) and 'dependency' in td,'unsupported module type dependency')
+                pending.extend(targets(td['dependency']))
+        closure=set(); pending=list(seeds)
+        while pending:
+            pkg=pending.pop()
+            if pkg in closure: continue
+            closure.add(pkg); pending.extend(edges[pkg]-closure)
+        snapshots.update(ids); reached.update(closure); jsr_reached.update(entry_jsr)
+        ton_snapshot.update(ton_here); ton_reached.update(ton_here&closure)
+        print(json.dumps({'entry':entry,'npm_snapshot':sorted(ids),'npm_graph_seeds':sorted(seeds),'npm_entry_reachable':sorted(closure),'npm_snapshot_only':sorted(ids-closure),'jsr_entry_reachable':sorted(entry_jsr),'module_count':len(modules),'entry_reachable_module_count':len(visited)},separators=(',',':')))
+    require(bool(ton_snapshot) and bool(ton_reached) and 'zod@4.6.6' in reached,'TON -> Zod entry-reachable relation not observed')
+    # Frozen checks plus actual graph parsing qualify resolution; this is not
+    # proof of runtime execution/imports or independent hashing of all tarballs.
+    print(json.dumps({'stage':'edge_graph_receipt','entries':61,'npm_snapshot':{k:g['npm'][k]['integrity'] for k in sorted(snapshots)},'npm_entry_reachable':{k:g['npm'][k]['integrity'] for k in sorted(reached)},'npm_snapshot_only':sorted(snapshots-reached),'npm_not_in_snapshot':sorted(set(g['npm'])-snapshots),'jsr_entry_reachable':{k:g['jsr'][k]['integrity'] for k in sorted(jsr_reached)},'jsr_not_entry_reachable':sorted(set(g['jsr'])-jsr_reached),'ton_zod_entry_reachable':['zod@4.6.6'],'official_range':metadata['@ton/ton']['zod_range'],'reachability_semantics':'resolved entry code/type graph and npm snapshot transitive package edges, not runtime execution','graph_adopted':False},sort_keys=True))
+
+def main():
+    args=sys.argv[1:]
+    if len(args)==2 and args[0]!="proxy": print(json.dumps(verify(Path(args[0]),json.loads(Path(args[1]).read_text())),sort_keys=True));return
+    cmd,*a=args
+    if cmd=='bind' and len(a)==2:bind_event(Path(a[0]),json.loads(Path(a[1]).read_text()),os.environ)
+    elif cmd=='clean' and len(a)==2:print('clean source manifest',clean_source(Path(a[0]),Path(a[1])))
+    elif cmd=='locks' and len(a)==2:lock_bytes(Path(a[0]),json.loads(Path(a[1]).read_text()))
+    elif cmd=='entries' and len(a)==2:print('\n'.join(edge_list(Path(a[0]),json.loads(Path(a[1]).read_text()))))
+    elif cmd=='tools' and len(a)==2:acquire_tools(Path(a[0]),json.loads(Path(a[1]).read_text()))
+    elif cmd=='proxy' and len(a)==1:serve_proxy(int(a[0]))
+    elif cmd=='metadata' and len(a)==2:registry_metadata(Path(a[0]),Path(a[1]))
+    elif cmd=='graph' and len(a)==6:graph_receipt(*map(Path,a[:4]),json.loads(Path(a[4]).read_text()),json.loads(Path(a[5]).read_text()))
+    else:raise ValueError('invalid Stage A helper invocation')
+if __name__=='__main__':
+    try: main()
+    except (ValueError,KeyError,OSError,zipfile.BadZipFile,subprocess.CalledProcessError) as ex:
+        if isinstance(ex,OSError): raise SystemExit('HOLD: official I/O or environment failure: '+type(ex).__name__)
+        raise SystemExit('HOLD: '+str(ex))
