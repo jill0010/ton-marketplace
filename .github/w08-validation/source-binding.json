@@ -1,13 +1,13 @@
 {
   "repository": "jill0010/ton-marketplace",
   "branch": "work/w08-release-verify-408319be",
-  "parent": "94472ecb9b7030f123e233b76071d4f7f2e192e0",
-  "parent_tree": "e8899bb0ad6ef6f24db4db442391ac630c15ab38",
+  "parent": "51c0e45d9f45a45302a33270f730f805f8ddde44",
+  "parent_tree": "8f5ab91efab5b3ab41ca873159089560e427aff5",
   "candidate_tree": "862ade0f6c02b8b8a9db5b83a80f5229396d084c",
   "source_manifest_sha256": "a78579a5f2bb3f41bd11c2890bd36b375d9a441c2a9af744a9b057493f5a3ca8",
-  "pack_sha256": "87dd8de3911bfef6fe70cd778cc2cf6176feeefd5081ce31a9b6b3cf341bfff3",
+  "pack_sha256": "45af68cff0be67428be3c9238f1e67f0877b688b94a012782867570b50499699",
   "pack_name": "Freegment-W08-159-R4-Source-Only-REVIEW-ONLY-20261230.zip",
-  "pack_size": 292230,
+  "pack_size": 292307,
   "entries": {
     "126-tree.tsv": {
       "size": 229650,
@@ -19,15 +19,15 @@
     },
     "SHA256SUMS": {
       "size": 1920,
-      "sha256": "cf5a18e5398d986f8f103122207dc00785a47fa76331ed40697f488e472f8262"
+      "sha256": "f356b91ae1061b9b27b7cba6a8c2142067e991350a55ad83c8b76e7e7edb19c1"
     },
     "final-tree.tsv": {
       "size": 231888,
       "sha256": "a78579a5f2bb3f41bd11c2890bd36b375d9a441c2a9af744a9b057493f5a3ca8"
     },
     "materialize-review-only.py": {
-      "size": 3068,
-      "sha256": "effcc7fbb025fdccfc8cac2e7e6d85513e211fbbaa1e94cc797367030065f527"
+      "size": 3294,
+      "sha256": "23910c8bf2835ef3204f279f300d6ef96d4ebecd7d53defc55af5db415122cfb"
     },
     "patches/01-Freegment-W08-R5-Contract-Retained-130-INTERMEDIATE-ONLY-20261228.patch": {
       "size": 7196,
@@ -199,12 +199,12 @@
   "actual_joint_validation": "HOLD",
   "security_review": "REVIEW_REQUIRED",
   "remote_refs_actual_read": {
-    "work/w08-release-verify-408319be": "94472ecb9b7030f123e233b76071d4f7f2e192e0",
+    "work/w08-release-verify-408319be": "51c0e45d9f45a45302a33270f730f805f8ddde44",
     "feature/v4-consolidated": "7c3d4cf8e6bf302850b74924cbd55a72e17f544f",
     "feature/v4-unified": "4d9f496f15821e6bc50c2400d597eaa4d43db569"
   },
   "stage_a": {
-    "batch": "W08-159-R4-STAGE-A-20261230-01",
+    "batch": "W08-159-R4-STAGE-A-20261230-03",
     "mode": "single public source qualification; no business execution",
     "edge_entrypoints": [
       "supabase/functions/admin-complete-manual-product-delivery/index.ts",

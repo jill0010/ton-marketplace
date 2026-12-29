@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   qualify-frozen-source:
-    if: ${{ github.repository == 'jill0010/ton-marketplace' && github.event_name == 'push' && github.ref == 'refs/heads/work/w08-release-verify-408319be' && github.event.before == '94472ecb9b7030f123e233b76071d4f7f2e192e0' && github.run_attempt == 1 }}
+    if: ${{ github.repository == 'jill0010/ton-marketplace' && github.event_name == 'push' && github.ref == 'refs/heads/work/w08-release-verify-408319be' && github.event.before == '51c0e45d9f45a45302a33270f730f805f8ddde44' && github.run_attempt == 1 }}
     runs-on: ubuntu-24.04
     environment:
       name: w08-isolated-validation

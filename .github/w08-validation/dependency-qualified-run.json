@@ -1,5 +1,5 @@
 {
-  "batch": "W08-159-R4-STAGE-A-20261230-02",
+  "batch": "W08-159-R4-STAGE-A-20261230-03",
   "candidate_tree": "862ade0f6c02b8b8a9db5b83a80f5229396d084c",
   "files": {
     ".github/w08-validation/edge-graph-qualification.UNVERIFIED.REVIEW-ONLY.lock.json": {
@@ -9,25 +9,25 @@
     },
     ".github/w08-validation/source-binding.json": {
       "bytes": 14178,
-      "git_blob": "6d8ebadc4511160b9bb64a7fa36d0f3604f72dae",
-      "sha256": "82a75fad8eca9d696c0ca7b3317d48632e9000ba7f83bc2a62349a04b60f0520"
+      "git_blob": "1f1a98d7242041329b78d17816baeb75c8520409",
+      "sha256": "2573986b119a99cf9ecfae65114927eebf80da0473183930ce508cadb7454e5f"
     },
     ".github/w08-validation/source/Freegment-W08-159-R4-Source-Only-REVIEW-ONLY-20261230.zip": {
-      "bytes": 292230,
-      "git_blob": "7ccb8470aadb718e250f40d86dc1c3f06258e7ce",
-      "sha256": "87dd8de3911bfef6fe70cd778cc2cf6176feeefd5081ce31a9b6b3cf341bfff3"
+      "bytes": 292307,
+      "git_blob": "b763f8ec06b431547c38179357fea22974df87c4",
+      "sha256": "45af68cff0be67428be3c9238f1e67f0877b688b94a012782867570b50499699"
     },
     ".github/w08-validation/verify_frozen_pack.py": {
-      "bytes": 23102,
-      "git_blob": "c78500a05dcd19b210b6df33f50afa0cad881da9",
-      "sha256": "53fee1eac8b124bd402a03038bc4e9aa419e7f216f5f27a6e0795d18142ef40b"
+      "bytes": 23219,
+      "git_blob": "89f78d9b6b792b178faa52504b408ee7082db074",
+      "sha256": "39628c1d58d1b1aadaa9c6dc934a938910006b81b881920af035ffea524ba9d1"
     },
     ".github/workflows/w08-source-dependency-qualification.yml": {
       "bytes": 15322,
-      "git_blob": "9ed0d3e43fa6aeaad4ad9b84791a8de9c4a72d7f",
-      "sha256": "c5600f06318ec1d59f2b2ccf1357927209f81a7e7c556f56c047eaab206c7903"
+      "git_blob": "426520049a8fe138087054a07e6848a2d3a4fcb1",
+      "sha256": "f3775d408444ef1f8ac43c7e976b550b950911c50da25f2efc64d247f31c200d"
     }
   },
   "operation": "single-stage-a-source-qualification",
-  "parent": "94472ecb9b7030f123e233b76071d4f7f2e192e0"
+  "parent": "51c0e45d9f45a45302a33270f730f805f8ddde44"
 }

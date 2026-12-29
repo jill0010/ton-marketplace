@@ -2,7 +2,7 @@
 """Stage A control. Offline verification functions and explicitly invoked isolated qualification helpers."""
 import hashlib, json, stat, sys, zipfile
 from pathlib import Path, PurePosixPath
-SHA='87dd8de3911bfef6fe70cd778cc2cf6176feeefd5081ce31a9b6b3cf341bfff3'
+SHA='45af68cff0be67428be3c9238f1e67f0877b688b94a012782867570b50499699'
 TREE='862ade0f6c02b8b8a9db5b83a80f5229396d084c'
 MANIFEST='a78579a5f2bb3f41bd11c2890bd36b375d9a441c2a9af744a9b057493f5a3ca8'
 def digest(b): return hashlib.sha256(b).hexdigest()
@@ -29,16 +29,16 @@ def examine(z, entries):
     require(digest(f)==MANIFEST and len(f.splitlines())==2127,'tree manifest identity')
     return {'entries':len(names),'patches':len(m['patches']),'tree_records':len(f.splitlines()),'uncompressed_bytes':sum(i.file_size for i in z.infolist())}
 def verify(p, contract):
-    require(p.stat().st_size==292230,'archive size mismatch')
+    require(p.stat().st_size==292307,'archive size mismatch')
     require(digest(p.read_bytes())==SHA==contract['pack_sha256'],'archive SHA256 mismatch')
     with zipfile.ZipFile(p) as z:
         return examine(z,contract['entries'])
 
 # Exact one-use batch contract; no embedded self-referential Git hash.
 import os, re, subprocess, urllib.parse
-BATCH='W08-159-R4-STAGE-A-20261230-02'
-PARENT='94472ecb9b7030f123e233b76071d4f7f2e192e0'
-PARENT_TREE='e8899bb0ad6ef6f24db4db442391ac630c15ab38'
+BATCH='W08-159-R4-STAGE-A-20261230-03'
+PARENT='51c0e45d9f45a45302a33270f730f805f8ddde44'
+PARENT_TREE='8f5ab91efab5b3ab41ca873159089560e427aff5'
 BRANCH='refs/heads/work/w08-release-verify-408319be'
 MARKER='.github/w08-validation/dependency-qualified-run.json'
 BASE='.github/w08-validation/'
@@ -63,7 +63,8 @@ def bind_event(repo, event, environ):
     require(git(repo,'rev-list','--parents','-n','1','HEAD').split()==[head,PARENT],'one exact parent')
     require(git(repo,'rev-parse',PARENT+'^{tree}')==PARENT_TREE,'parent tree')
     raw=git(repo,'diff-tree','--no-commit-id','-r','--name-status',PARENT,head)
-    require(set(raw.splitlines())=={'A\t'+p for p in PATHS} and len(raw.splitlines())==6,'exact six additions')
+    changed=PATHS-{BASE+'edge-graph-qualification.UNVERIFIED.REVIEW-ONLY.lock.json'}
+    require(set(raw.splitlines())=={'M\t'+p for p in changed} and len(raw.splitlines())==5,'exact five modifications; unchanged Edge proposal')
     marker=json.loads((repo/MARKER).read_text())
     require(marker.get('batch')==BATCH and marker.get('parent')==PARENT and marker.get('candidate_tree')==TREE,'marker identity')
     require(marker.get('operation')=='single-stage-a-source-qualification' and set(marker.get('files',{}))==PATHS-{MARKER},'marker scope')
