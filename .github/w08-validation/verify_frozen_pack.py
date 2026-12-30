@@ -36,9 +36,9 @@ def verify(p, contract):
 
 # Exact one-use batch contract; no embedded self-referential Git hash.
 import os, re, subprocess, urllib.parse
-BATCH='W08-159-R4-STAGE-A-20261230-05'
-PARENT='44efa5b9ec8d5f9aadfcecb9ed8d311f7d6da578'
-PARENT_TREE='847ec97e0052f98f21c273334dadc919b533d8c0'
+BATCH='W08-159-R4-STAGE-A-20261230-06'
+PARENT='b63817dd1bfb5388f981f6c7e6733ac58fc1bf05'
+PARENT_TREE='e100a45200be2fe0d231bf4f11812d29aea22878'
 BRANCH='refs/heads/work/w08-release-verify-408319be'
 MARKER='.github/w08-validation/dependency-qualified-run.json'
 BASE='.github/w08-validation/'
@@ -332,7 +332,7 @@ def graph_receipt(q,cache,graphs,proposal,contract,metadata):
 
 # Permission qualification is read-only; never execute a command as the
 # target through its own sudo and never alter sudoers to obtain a PASS.
-def sudo_listing_state(result, user, hosts):
+def sudo_listing_state(result, user, hosts, *, privileged_listing=False):
     """Canonical C-locale listing only. Unknown/contradictory output is HOLD."""
     if result.returncode not in (0,1): return 'QUERY_ERROR'
     if len(result.stdout)+len(result.stderr)>32768: return 'QUERY_ERROR'
@@ -344,9 +344,15 @@ def sudo_listing_state(result, user, hosts):
         if (not err and out.rstrip('\n') in denied) or (not out and err.rstrip('\n') in denied):
             return 'DENIED'
         return 'QUERY_ERROR'
-    # sudo(8): list without a command returns 0 for allowed/authenticated.
-    # Require the exact target/host header and at least one policy entry;
-    # zero with empty, contradictory or unfamiliar output is not a denial.
+    # In the fixed privileged, command-free listing mode, sudoers 1.9.15p5
+    # display_privs() reports zero matching privileges on stdout and returns
+    # true; sudo policy_list() exits 0 for a successfully completed listing.
+    # Only the exact temporary subject's single canonical denial line qualifies.
+    # This exception is not a generic interpretation of sudo exit status.
+    if privileged_listing and user=='w08stagea' and not err and out in {line+'\n' for line in denied}:
+        return 'DENIED'
+    # Otherwise require the exact authorization header and a policy entry;
+    # empty, contradictory or unfamiliar output is not a denial.
     if err: return 'QUERY_ERROR'
     lines=out.splitlines()
     if any(line.strip() in denied for line in lines): return 'QUERY_ERROR'
@@ -359,7 +365,7 @@ def sudo_listing_state(result, user, hosts):
 
 def sudo_listing_reason(result, user, hosts, state):
     """Fixed, redacted diagnostic only; never used for qualification."""
-    if state=='DENIED': return 'EXPLICIT_DENIAL'
+    if state=='DENIED': return 'EXPLICIT_DENIAL_LIST_SUCCESS' if result.returncode==0 else 'EXPLICIT_DENIAL'
     if state=='AUTHORIZED': return 'RECOGNIZED_AUTHORIZATION'
     if result.returncode not in (0,1): return 'UNEXPECTED_EXIT_CODE'
     if len(result.stdout)+len(result.stderr)>32768: return 'OUTPUT_LIMIT_EXCEEDED'
@@ -403,7 +409,7 @@ def query_sudo_listing(user, hosts):
         print(json.dumps({'stage':'uid_sudo_policy','subject':user,'state':'QUERY_ERROR','error':type(ex).__name__,
             'reason_code':'QUERY_TIMEOUT' if isinstance(ex,subprocess.TimeoutExpired) else 'QUERY_OS_ERROR'},sort_keys=True),flush=True)
         return 'QUERY_ERROR'
-    state=sudo_listing_state(result,user,hosts)
+    state=sudo_listing_state(result,user,hosts,privileged_listing=True)
     # Public receipt contains classification, exit status and byte identity,
     # not raw sudoers policy, host paths or potentially sensitive errors.
     print(json.dumps({'stage':'uid_sudo_policy','subject':user,'state':state,'exit_code':result.returncode,

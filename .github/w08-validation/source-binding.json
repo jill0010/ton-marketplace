@@ -1,8 +1,8 @@
 {
   "repository": "jill0010/ton-marketplace",
   "branch": "work/w08-release-verify-408319be",
-  "parent": "44efa5b9ec8d5f9aadfcecb9ed8d311f7d6da578",
-  "parent_tree": "847ec97e0052f98f21c273334dadc919b533d8c0",
+  "parent": "b63817dd1bfb5388f981f6c7e6733ac58fc1bf05",
+  "parent_tree": "e100a45200be2fe0d231bf4f11812d29aea22878",
   "candidate_tree": "862ade0f6c02b8b8a9db5b83a80f5229396d084c",
   "source_manifest_sha256": "a78579a5f2bb3f41bd11c2890bd36b375d9a441c2a9af744a9b057493f5a3ca8",
   "pack_sha256": "45af68cff0be67428be3c9238f1e67f0877b688b94a012782867570b50499699",
@@ -199,12 +199,12 @@
   "actual_joint_validation": "HOLD",
   "security_review": "REVIEW_REQUIRED",
   "remote_refs_actual_read": {
-    "work/w08-release-verify-408319be": "44efa5b9ec8d5f9aadfcecb9ed8d311f7d6da578",
+    "work/w08-release-verify-408319be": "b63817dd1bfb5388f981f6c7e6733ac58fc1bf05",
     "feature/v4-consolidated": "7c3d4cf8e6bf302850b74924cbd55a72e17f544f",
     "feature/v4-unified": "4d9f496f15821e6bc50c2400d597eaa4d43db569"
   },
   "stage_a": {
-    "batch": "W08-159-R4-STAGE-A-20261230-05",
+    "batch": "W08-159-R4-STAGE-A-20261230-06",
     "mode": "single public source qualification; no business execution",
     "edge_entrypoints": [
       "supabase/functions/admin-complete-manual-product-delivery/index.ts",
