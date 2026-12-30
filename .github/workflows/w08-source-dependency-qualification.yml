@@ -1,7 +1,7 @@
 # Final candidate for separate owner authorization; NOT uploaded or activated.
-# The external approval record binds the exact six blobs, tree and actual
+# The external approval record binds the exact trial blobs, tree and actual
 # single-parent detached commit before the one non-force ref transition.
-name: W08 Stage A frozen source dependency qualification
+name: W08 Stage A-07 frozen Edge compatibility trial
 'on':
   push:
     branches: [work/w08-release-verify-408319be]
@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   qualify-frozen-source:
-    if: ${{ github.repository == 'jill0010/ton-marketplace' && github.event_name == 'push' && github.ref == 'refs/heads/work/w08-release-verify-408319be' && github.event.before == 'b63817dd1bfb5388f981f6c7e6733ac58fc1bf05' && github.run_attempt == 1 }}
+    if: ${{ github.repository == 'jill0010/ton-marketplace' && github.event_name == 'push' && github.ref == 'refs/heads/work/w08-release-verify-408319be' && github.event.before == 'c621e7b2d6a550898f7688ee4b4478d0f17c7e2b' && github.run_attempt == 1 }}
     runs-on: ubuntu-24.04
     environment:
       name: w08-isolated-validation
@@ -24,15 +24,32 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Bind exact event and create two clean copies from one verified snapshot
+      - name: Bind exact event and create one clean Edge copy from the verified snapshot
+        id: prepare_controller
         shell: bash
         run: |
           set -euo pipefail
           p="$GITHUB_WORKSPACE/.github/w08-validation"
-          python3 "$p/verify_frozen_pack.py" bind "$GITHUB_WORKSPACE" "$GITHUB_EVENT_PATH"
+          # Fail explicitly on any legacy name, including independent Git index and lock.
+          # These names are never created or removed outside the exclusive new job root.
+          for n in w08-source-packet w08-clean w08-edge w08-tools w08-registry-hosts.log w08-07-start w08-clean.git-index w08-clean.git-index.lock; do
+            if [[ -e "$RUNNER_TEMP/$n" || -L "$RUNNER_TEMP/$n" ]]; then
+              echo 'HOLD: pre-existing controller resource'; exit 1
+            fi
+          done
+          started="$(date +%s)" || { echo 'HOLD: controller start query failed'; exit 1; }
+          [[ "$started" =~ ^[1-9][0-9]{9}$ ]]
+          python3 -B "$p/verify_frozen_pack.py" bind "$GITHUB_WORKSPACE" "$GITHUB_EVENT_PATH"
           a="$p/source/Freegment-W08-159-R4-Source-Only-REVIEW-ONLY-20261230.zip"
-          python3 "$p/verify_frozen_pack.py" "$a" "$p/source-binding.json"
-          packet="$RUNNER_TEMP/w08-source-packet"
+          python3 -B "$p/verify_frozen_pack.py" "$a" "$p/source-binding.json"
+          # Create an exclusive, mode-700 controller directory only after source/event binding.
+          # Publish proof immediately, before partial materialization can fail.
+          controller_root="$(mktemp -d "$RUNNER_TEMP/w08-a07-controller.XXXXXXXX")"
+          controller_uid="$(id -u)"
+          identity="$(stat -c '%d:%i:%u:%a' -- "$controller_root")"
+          [[ -d "$controller_root" && ! -L "$controller_root" && "$identity" =~ ^[0-9]+:[0-9]+:$controller_uid:700$ ]]
+          printf 'root=%s\nidentity=%s\nowner=%s:%s:%s\nstarted=%s\n' "$controller_root" "$identity" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_JOB" "$started" >> "$GITHUB_OUTPUT"
+          packet="$controller_root/w08-source-packet"
           mkdir -m 700 "$packet"
           python3 - "$a" "$packet" <<'PY'
           import pathlib,sys,zipfile
@@ -43,48 +60,88 @@ jobs:
                   with f.open('xb') as out: out.write(z.read(i))
           PY
           # Private job temp; all checked out blobs are verified before cloning.
-          python3 "$packet/materialize-review-only.py" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/w08-clean"
-          python3 "$p/verify_frozen_pack.py" clean "$RUNNER_TEMP/w08-clean" "$packet/final-tree.tsv"
-          test ! -e "$RUNNER_TEMP/w08-root"
-          test ! -e "$RUNNER_TEMP/w08-edge"
-          cp -a "$RUNNER_TEMP/w08-clean" "$RUNNER_TEMP/w08-root"
-          cp -a "$RUNNER_TEMP/w08-clean" "$RUNNER_TEMP/w08-edge"
-          python3 "$p/verify_frozen_pack.py" clean "$RUNNER_TEMP/w08-root" "$packet/final-tree.tsv"
-          python3 "$p/verify_frozen_pack.py" clean "$RUNNER_TEMP/w08-edge" "$packet/final-tree.tsv"
+          python3 "$packet/materialize-review-only.py" "$GITHUB_WORKSPACE" "$controller_root/w08-clean"
+          python3 -B "$p/verify_frozen_pack.py" clean "$controller_root/w08-clean" "$packet/final-tree.tsv"
+          test ! -e "$controller_root/w08-edge"
+          cp -a "$controller_root/w08-clean" "$controller_root/w08-edge"
+          python3 -B "$p/verify_frozen_pack.py" clean "$controller_root/w08-edge" "$packet/final-tree.tsv"
           # No installed dependencies, cache or builds have been run here.
       - name: Acquire fixed official tool archives and verify integrity
         shell: bash
+        env:
+          W08_CONTROLLER_ROOT: ${{ steps.prepare_controller.outputs.root }}
+          W08_CONTROLLER_IDENTITY: ${{ steps.prepare_controller.outputs.identity }}
+          W08_CONTROLLER_OWNER: ${{ steps.prepare_controller.outputs.owner }}
+          W08_CONTROLLER_STARTED: ${{ steps.prepare_controller.outputs.started }}
         run: |
           set -euo pipefail
+          # Validate current-step ownership evidence before opening or removing the root.
+          controller_root="${W08_CONTROLLER_ROOT:-}"
+          owner="${GITHUB_RUN_ID}:${GITHUB_RUN_ATTEMPT}:${GITHUB_JOB}"
+          if [[ "$controller_root" != "$RUNNER_TEMP"/w08-a07-controller.* ||
+                "${W08_CONTROLLER_OWNER:-}" != "$owner" ||
+                ! "${W08_CONTROLLER_STARTED:-}" =~ ^[1-9][0-9]{9}$ ]]; then
+            echo 'HOLD: controller resource ownership unconfirmed'; exit 1
+          fi
+          suffix="${controller_root#"$RUNNER_TEMP"/w08-a07-controller.}"
+          if [[ ! "$suffix" =~ ^[A-Za-z0-9]{8}$ || ! -d "$controller_root" || -L "$controller_root" ]]; then
+            echo 'HOLD: controller resource path unconfirmed'; exit 1
+          fi
+          controller_uid="$(id -u)" || { echo 'HOLD: controller identity query failed'; exit 1; }
+          actual_identity="$(stat -c '%d:%i:%u:%a' -- "$controller_root")" || { echo 'HOLD: controller resource identity query failed'; exit 1; }
+          if [[ "$actual_identity" != "${W08_CONTROLLER_IDENTITY:-}" ||
+                ! "$actual_identity" =~ ^[0-9]+:[0-9]+:$controller_uid:700$ ]]; then
+            echo 'HOLD: controller resource identity unconfirmed'; exit 1
+          fi
           p="$GITHUB_WORKSPACE/.github/w08-validation"
-          python3 "$p/verify_frozen_pack.py" tools "$RUNNER_TEMP/w08-tools" "$p/source-binding.json"
-          test -x "$RUNNER_TEMP/w08-tools/node-v22.23.4-linux-x64/bin/node"
-          test -x "$RUNNER_TEMP/w08-tools/deno"
+          python3 -B "$p/verify_frozen_pack.py" tools "$controller_root/w08-tools" "$p/source-binding.json"
+          test -x "$controller_root/w08-tools/node-v22.23.4-linux-x64/bin/node"
+          test -x "$controller_root/w08-tools/deno"
           # No setup action, remote install script, dynamic version or mirror.
-      - name: Qualify official dependencies and build in one restricted ephemeral task
+      - name: Qualify one frozen Edge trial in the existing restricted ephemeral task
         shell: bash
+        env:
+          W08_CONTROLLER_ROOT: ${{ steps.prepare_controller.outputs.root }}
+          W08_CONTROLLER_IDENTITY: ${{ steps.prepare_controller.outputs.identity }}
+          W08_CONTROLLER_OWNER: ${{ steps.prepare_controller.outputs.owner }}
+          W08_CONTROLLER_STARTED: ${{ steps.prepare_controller.outputs.started }}
         run: |
           set -euo pipefail
+          # Validate current-step ownership evidence before opening or removing the root.
+          controller_root="${W08_CONTROLLER_ROOT:-}"
+          owner="${GITHUB_RUN_ID}:${GITHUB_RUN_ATTEMPT}:${GITHUB_JOB}"
+          if [[ "$controller_root" != "$RUNNER_TEMP"/w08-a07-controller.* ||
+                "${W08_CONTROLLER_OWNER:-}" != "$owner" ||
+                ! "${W08_CONTROLLER_STARTED:-}" =~ ^[1-9][0-9]{9}$ ]]; then
+            echo 'HOLD: controller resource ownership unconfirmed'; exit 1
+          fi
+          suffix="${controller_root#"$RUNNER_TEMP"/w08-a07-controller.}"
+          if [[ ! "$suffix" =~ ^[A-Za-z0-9]{8}$ || ! -d "$controller_root" || -L "$controller_root" ]]; then
+            echo 'HOLD: controller resource path unconfirmed'; exit 1
+          fi
+          controller_uid="$(id -u)" || { echo 'HOLD: controller identity query failed'; exit 1; }
+          actual_identity="$(stat -c '%d:%i:%u:%a' -- "$controller_root")" || { echo 'HOLD: controller resource identity query failed'; exit 1; }
+          if [[ "$actual_identity" != "${W08_CONTROLLER_IDENTITY:-}" ||
+                ! "$actual_identity" =~ ^[0-9]+:[0-9]+:$controller_uid:700$ ]]; then
+            echo 'HOLD: controller resource identity unconfirmed'; exit 1
+          fi
           p="$GITHUB_WORKSPACE/.github/w08-validation"
           scratch="$(mktemp -d /tmp/w08-stage-a.XXXXXXXX)"
           chmod 755 "$scratch"
-          root="$scratch/root"
           edge="$scratch/edge"
-          clean="$RUNNER_TEMP/w08-clean"
+          clean="$controller_root/w08-clean"
           tools="$scratch/tools"
           ctrl="$scratch/control"
-          packet="$RUNNER_TEMP/w08-source-packet"
-          cp -a "$RUNNER_TEMP/w08-root" "$root"
-          cp -a "$RUNNER_TEMP/w08-edge" "$edge"
-          cp -a "$RUNNER_TEMP/w08-tools" "$tools"
+          packet="$controller_root/w08-source-packet"
           user=w08stagea
           port=18783
           uid=
           user_created=0
+          trial_prepared=0
           proxy_pid=
           controller_uid="$(id -u)"
           cleanup() {
-            local original_rc=$? cleanup_failed=0 current_uid= rc=0
+            local original_rc=$? cleanup_failed=0 evidence_failed=0 current_uid= rc=0
             trap - EXIT
             set +e
             # Stop only the proxy child started by this task. Keep any scoped
@@ -116,7 +173,13 @@ jobs:
                     getent passwd "$user" >/dev/null 2>&1
                     rc=$?
                     if test "$rc" = 2; then
-                      echo 'W08_TEMP_UID_CLEANUP_CONFIRMED'
+                      if sudo -n -u root -- test -d "/home/$user" && ! sudo -n -u root -- test -L "/home/$user" && test "$(sudo -n -u root -- stat -c %u "/home/$user")" = "$uid"; then
+                        sudo -n -u root -- rm -rf -- "/home/$user" || cleanup_failed=1
+                      else
+                        cleanup_failed=1
+                      fi
+                      test ! -e "/home/$user" && test ! -L "/home/$user" || cleanup_failed=1
+                      if test "$cleanup_failed" = 0; then echo 'W08_TEMP_UID_CLEANUP_CONFIRMED'; fi
                     else
                       cleanup_failed=1
                     fi
@@ -132,8 +195,36 @@ jobs:
             else
               echo 'W08_TEMP_UID_CLEANUP_NO_CONFIRMED_CREATION'
             fi
-            if test "$cleanup_failed" != 0; then
+            # Record immutable source and the prepared trial even on failure;
+            # partial setup remains NOT_RUN, never a successful graph receipt.
+            if test "$original_rc" != 0; then
+              if python3 -B "$p/verify_frozen_pack.py" clean "$clean" "$packet/final-tree.tsv"; then
+                echo W08_07_ORIGINAL_SOURCE_FAILURE_RECHECK_CONFIRMED
+              else
+                evidence_failed=1
+              fi
+              if test "$trial_prepared" = 1; then
+                if python3 -B "$ctrl/verify_frozen_pack.py" check-trial "$edge" "$ctrl" "$clean" "$ctrl/source-binding.json"; then
+                  echo W08_07_TRIAL_BYTES_FAILURE_RECHECK_CONFIRMED
+                else
+                  evidence_failed=1
+                fi
+              else
+                echo W08_07_TRIAL_PREPARATION_NOT_CONFIRMED
+              fi
+            fi
+            if test "$cleanup_failed" = 0; then
+              case "$scratch" in /tmp/w08-stage-a.????????) sudo -n -u root -- rm -rf -- "$scratch" || cleanup_failed=1;; *) cleanup_failed=1;; esac
+              test ! -e "$scratch" || cleanup_failed=1
+            fi
+            if test "$cleanup_failed" = 0; then
+              echo W08_07_RESTRICTED_CLEANUP_CONFIRMED
+            else
               echo 'HOLD: temporary resource cleanup unconfirmed'
+              if test "$original_rc" = 0; then original_rc=1; fi
+            fi
+            if test "$evidence_failed" != 0; then
+              echo 'HOLD: failure-time source or trial identity unconfirmed'
               if test "$original_rc" = 0; then original_rc=1; fi
             fi
             exit "$original_rc"
@@ -142,6 +233,11 @@ jobs:
           trap cleanup EXIT
           trap 'exit 130' INT
           trap 'exit 143' TERM
+          if [[ -e "/home/$user" || -L "/home/$user" ]]; then
+            echo 'HOLD: pre-existing temporary account home'; exit 1
+          fi
+          cp -a "$controller_root/w08-edge" "$edge"
+          cp -a "$controller_root/w08-tools" "$tools"
           # Stage A control only; require explicit absence and a private group.
           for database in passwd group; do
             if getent "$database" "$user" >/dev/null 2>&1; then
@@ -156,25 +252,26 @@ jobs:
           uid="$(id -u "$user")"
           [[ "$uid" =~ ^[1-9][0-9]*$ ]]
           test "$uid" != "$controller_uid"
-          python3 "$p/verify_frozen_pack.py" uid-gate "$user" "$uid"
+          python3 -B "$p/verify_frozen_pack.py" uid-gate "$user" "$uid"
           mkdir -m 755 "$ctrl"
-          for f in verify_frozen_pack.py source-binding.json edge-graph-qualification.UNVERIFIED.REVIEW-ONLY.lock.json; do
+          for f in verify_frozen_pack.py source-binding.json edge-07-trial.lock.json edge-07-policy.json edge-07-deno.json edge-07-package.json edge_07_runtime.py edge-07-fixtures.mjs edge-graph-qualification.UNVERIFIED.REVIEW-ONLY.lock.json; do
             cp -- "$p/$f" "$ctrl/$f"
             chmod 444 "$ctrl/$f"
           done
           cp -- "$packet/final-tree.tsv" "$ctrl/final-tree.tsv"
           chmod 444 "$ctrl/final-tree.tsv"
-          chmod 755 "$tools" "$root" "$edge"
+          chmod 755 "$tools" "$edge"
           # User-home/cache/source remain distinct; only tools/control are read-only shared.
           mkdir -m 755 "$scratch/deps" "$scratch/graphs"
           deps="$scratch/deps"
           graphs="$scratch/graphs"
-          mkdir -m 700 "$deps"/{root-home,edge-home,root-npm,root-deno,edge-npm,edge-deno}
-          sudo chown -R "$user:$user" "$root" "$edge" "$deps"
+          mkdir -m 700 "$deps"/{edge-home,edge-npm,edge-deno}
+          sudo chown -R "$user:$user" "$edge" "$deps"
           chmod 700 "$clean"
           helper="$ctrl/verify_frozen_pack.py"
           binding="$ctrl/source-binding.json"
-          proposal="$ctrl/edge-graph-qualification.UNVERIFIED.REVIEW-ONLY.lock.json"
+          proposal="$ctrl/edge-07-trial.lock.json"
+          policy="$ctrl/edge-07-policy.json"
           PATHFIX="$tools/node-v22.23.4-linux-x64/bin:$tools:/usr/bin:/bin"
           proxy="http://127.0.0.1:$port"
           # Direct network denied for dedicated non-sudo UID, IPv4 and IPv6.
@@ -185,7 +282,7 @@ jobs:
           sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -j REJECT
           sudo iptables -C OUTPUT -m owner --uid-owner "$uid" -p tcp -d 127.0.0.1 --dport "$port" -j ACCEPT
           sudo ip6tables -C OUTPUT -m owner --uid-owner "$uid" -j REJECT
-          python3 "$helper" proxy "$port" >"$RUNNER_TEMP/w08-registry-hosts.log" 2>&1 &
+          python3 -B "$helper" proxy "$port" >"$controller_root/w08-registry-hosts.log" 2>&1 &
           proxy_pid=$!
           # Probe listener readiness locally (not external traffic).
           python3 - "$port" <<'PY'
@@ -231,78 +328,129 @@ jobs:
           done
           test ! "$npm_userconfig" -ef "$npm_globalconfig"
           # Commands cannot inherit platform/business tokens or ambient registry config.
+          deadline=$(( W08_CONTROLLER_STARTED + 1620 ))
+          remaining() { local left=$(( deadline - $(date +%s) )); test "$left" -gt 0 || return 1; printf "%s" "$left"; }
           online() {
             local home="$1" denocache="$2" npmcache="$3"; shift 3
-            sudo -u "$user" -- env -i PATH="$PATHFIX" HOME="$home" CI=true DENO_DIR="$denocache" NPM_CONFIG_CACHE="$npmcache" NPM_CONFIG_USERCONFIG="$npm_userconfig" NPM_CONFIG_GLOBALCONFIG="$npm_globalconfig" NPM_CONFIG_REGISTRY=https://registry.npmjs.org/ HTTPS_PROXY="$proxy" HTTP_PROXY="$proxy" https_proxy="$proxy" http_proxy="$proxy" "$@"
+            local budget; budget="$(remaining)" || return 1
+            timeout --kill-after=10s "$budget" sudo -u "$user" -- env -i PATH="$PATHFIX" HOME="$home" CI=true DENO_NO_UPDATE_CHECK=1 DENO_NO_PROMPT=1 NPM_CONFIG_IGNORE_SCRIPTS=true DENO_DIR="$denocache" NPM_CONFIG_CACHE="$npmcache" NPM_CONFIG_USERCONFIG="$npm_userconfig" NPM_CONFIG_GLOBALCONFIG="$npm_globalconfig" NPM_CONFIG_REGISTRY=https://registry.npmjs.org/ HTTPS_PROXY="$proxy" HTTP_PROXY="$proxy" https_proxy="$proxy" http_proxy="$proxy" "$@"
           }
           offline() {
             local home="$1" denocache="$2"; shift 2
-            sudo unshare --net -- runuser -u "$user" -- env -i PATH="$PATHFIX" HOME="$home" CI=true DENO_DIR="$denocache" NPM_CONFIG_USERCONFIG="$npm_userconfig" NPM_CONFIG_GLOBALCONFIG="$npm_globalconfig" "$@"
+            local budget; budget="$(remaining)" || return 1
+            timeout --kill-after=10s "$budget" sudo unshare --net -- runuser -u "$user" -- env -i PATH="$PATHFIX" HOME="$home" CI=true DENO_NO_UPDATE_CHECK=1 DENO_NO_PROMPT=1 NPM_CONFIG_IGNORE_SCRIPTS=true DENO_DIR="$denocache" NPM_CONFIG_USERCONFIG="$npm_userconfig" NPM_CONFIG_GLOBALCONFIG="$npm_globalconfig" "$@"
           }
-          rh="$deps/root-home"; rd="$deps/root-deno"; rn="$deps/root-npm"
           eh="$deps/edge-home"; ed="$deps/edge-deno"
-          test "$(offline "$rh" "$rd" node --version)" = v22.23.4
-          test "$(offline "$rh" "$rd" npm --version)" = 10.9.9
-          test "$(offline "$rh" "$rd" deno --version | head -n1 | awk '{print $2}')" = 2.9.9
-          # Kernel network namespace must really differ.
-          test "$(readlink /proc/self/ns/net)" != "$(offline "$rh" "$rd" readlink /proc/self/ns/net)"
-          cd "$root"
-          test ! -e .npmrc
+          test "$(offline "$eh" "$ed" node --version)" = v22.23.4
+          test "$(offline "$eh" "$ed" npm --version)" = 10.9.9
+          test "$(offline "$eh" "$ed" deno --version | head -n1 | awk '{print $2}')" = 2.9.9
+          # Query success is separate from content validation; empty/error is never isolation proof.
+          controller_ns="$(readlink /proc/self/ns/net)" || { echo 'HOLD: controller namespace query failed'; exit 1; }
+          isolated_ns="$(offline "$eh" "$ed" readlink /proc/self/ns/net)" || { echo 'HOLD: isolated namespace query failed'; exit 1; }
+          if [[ ! "$controller_ns" =~ ^net:\[[1-9][0-9]*\]$ ||
+                ! "$isolated_ns" =~ ^net:\[[1-9][0-9]*\]$ ||
+                "$controller_ns" = "$isolated_ns" ]]; then
+            echo 'HOLD: distinct network namespaces unconfirmed'; exit 1
+          fi
+          # The already qualified Root stage is not repeated. Verify untouched source and isolated cache.
+          python3 -B "$helper" clean "$edge" "$packet/final-tree.tsv"
+          python3 -B "$helper" locks "$edge" "$binding"
           test ! -e "$edge/.npmrc"
           test ! -e "$edge/supabase/functions/.npmrc"
-          python3 "$helper" locks "$root" "$binding"
-          online "$rh" "$rd" "$rn" npm ci --ignore-scripts --no-audit --no-fund
-          online "$rh" "$rd" "$rn" deno cache --frozen --lock=deno.lock --node-modules-dir=manual scripts/offchain-tonconnect-fixture.test.ts scripts/r5-wallet-device-session.test.ts scripts/offchain-attempt-recovery.test.ts scripts/admin-wallet-admission.test.ts scripts/marketplace-wallet-login.test.ts scripts/route-chunk-recovery.test.ts scripts/offchain-asset-selection.test.ts scripts/admin-support-tasks.test.ts scripts/wallet-feedback.test.ts scripts/ads-cpc-feedback.test.ts scripts/ads-deposit-feedback.test.ts scripts/ads-guest.test.ts scripts/ads-localization.test.ts scripts/ads-scheduler.test.ts scripts/language-pack-stability.test.ts scripts/public-catalog.test.ts scripts/username-listing-link.test.ts scripts/growth-workbook.test.ts
-          offline "$rh" "$rd" npm run build
-          python3 "$helper" locks "$root" "$binding"
-          echo 'W08_ROOT_FROZEN_BUILD_OK'
-          # Edge is the untouched sibling cloned BEFORE npm or root build.
-          python3 "$helper" clean "$edge" "$packet/final-tree.tsv"
-          python3 "$helper" locks "$edge" "$binding"
           test ! -e "$edge/node_modules"
-          test ! -e "$edge/dist"
           test ! -e "$scratch/node_modules"
           test ! -e /tmp/node_modules
-          edge_cache_contents="$(sudo -u "$user" -- ls -A "$ed")"
-          test -z "$edge_cache_contents"
-          edge_home_contents="$(sudo -u "$user" -- ls -A "$eh")"
-          test -z "$edge_home_contents"
-          printf '%s  %s\n' d8c22d476819e31b7b6045a07b0c4c771f35cb1eb56daaa76022e369caf253b3 "$proposal" | sha256sum -c -
-          # The isolated UID owns the clean destination and performs the only scratch lock write.
-          edge_lock="$edge/supabase/functions/deno.lock"
-          test -f "$edge_lock"
-          test ! -L "$edge_lock"
-          sudo -u "$user" -- test -w "$edge_lock"
-          sudo -u "$user" -- cp -- "$proposal" "$edge_lock"
-          test "$(stat -c %u "$edge_lock")" = "$uid"
-          sudo -u "$user" -- cmp -- "$proposal" "$edge_lock"
-          cmp -- "$proposal" "$edge_lock"
+          # Escaped listing (-b) also detects a filename consisting only of newlines.
+          cache_listing="$(sudo -u "$user" -- ls -Ab -- "$ed")" || { echo 'HOLD: cache listing query failed'; exit 1; }
+          home_listing="$(sudo -u "$user" -- ls -Ab -- "$eh")" || { echo 'HOLD: home listing query failed'; exit 1; }
+          if [[ -n "$cache_listing" || -n "$home_listing" ]]; then
+            echo 'HOLD: isolated cache or home is nonempty'; exit 1
+          fi
+          printf '%s  %s\n' d8c22d476819e31b7b6045a07b0c4c771f35cb1eb56daaa76022e369caf253b3 "$ctrl/edge-graph-qualification.UNVERIFIED.REVIEW-ONLY.lock.json" | sha256sum -c -
+          # The user-approved *trial* branch only, never a declaration or lock adoption.
           cd "$edge"
-          online "$eh" "$ed" "$deps/edge-npm" python3 "$helper" metadata "$deps/zod-metadata.json" "$proposal"
-          # Use exact Node's bundled semver; no new dependency or evaluation of downloaded package code.
-          offline "$eh" "$ed" node -e 'const fs=require("node:fs");const semver=require(process.argv[1]);const m=JSON.parse(fs.readFileSync(process.argv[2]));if(!semver.validRange(m["@ton/ton"].zod_range)||!semver.satisfies(m.zod.version,m["@ton/ton"].zod_range)) { console.error("HOLD: official TON Zod range conflicts with proposal");process.exit(1) } console.log("official TON/Zod range satisfies proposal")' "$tools/node-v22.23.4-linux-x64/lib/node_modules/npm/node_modules/semver" "$deps/zod-metadata.json"
-          python3 "$helper" entries "$edge" "$binding" > "$ctrl/entries.txt"
+          offline "$eh" "$ed" python3 -B "$helper" prepare-trial "$edge" "$ctrl" "$binding"
+          trial_prepared=1
+          fixture=supabase/functions/w08-edge-07-fixtures.mjs
+          test "$(stat -c %u supabase/functions/deno.lock)" = "$uid"
+          cmp "$proposal" supabase/functions/deno.lock
+          # Actual official registry metadata + independently hashed tarballs, no
+          # lifecycle scripts. S archive never injected as a cache. Deno then
+          # obtains/validates its own frozen cache; only one run, no fallback.
+          online "$eh" "$ed" "$deps/edge-npm" python3 -B "$helper" acquire-trial "$policy" "$proposal" "$deps/edge-07-publication-receipt.json" "$tools/node-v22.23.4-linux-x64/lib/node_modules/npm/node_modules/semver"
+          cp -- "$deps/edge-07-publication-receipt.json" "$ctrl/edge-07-publication-receipt.json"
+          chmod 444 "$ctrl/edge-07-publication-receipt.json"
+          receipt="$ctrl/edge-07-publication-receipt.json"
+          python3 -B "$helper" entries "$edge" "$binding" > "$ctrl/entries.txt"
           mapfile -t entries < "$ctrl/entries.txt"
           test "${#entries[@]}" -eq 61
-          online "$eh" "$ed" "$deps/edge-npm" deno cache --frozen --config supabase/functions/deno.json --lock=supabase/functions/deno.lock "${entries[@]}"
+          online "$eh" "$ed" "$deps/edge-npm" deno cache --frozen --config supabase/functions/deno.json --lock=supabase/functions/deno.lock "${entries[@]}" "$fixture"
           cmp -- "$proposal" supabase/functions/deno.lock
-          offline "$eh" "$ed" deno check --cached-only --frozen --config supabase/functions/deno.json --lock=supabase/functions/deno.lock "${entries[@]}"
+          # Close the *only* proxy child before entering offline compatibility.
+          kill -KILL "$proxy_pid"
+          wait "$proxy_pid" 2>/dev/null || true
+          proxy_pid=
+          offline "$eh" "$ed" deno check --cached-only --frozen --config supabase/functions/deno.json --lock=supabase/functions/deno.lock "${entries[@]}" "$fixture"
           i=0
           for entry in "${entries[@]}"; do
             printf -v n '%02d' "$i"
-            # deno info uses the same fixed graph, in the actual no-network namespace.
             offline "$eh" "$ed" deno info --json --frozen-lockfile --config supabase/functions/deno.json --lock=supabase/functions/deno.lock "$entry" > "$graphs/$n.json"
             chmod 444 "$graphs/$n.json"
             i=$((i+1))
           done
-          offline "$eh" "$ed" python3 "$helper" graph "$edge" "$ed" "$graphs" "$proposal" "$binding" "$deps/zod-metadata.json"
-          cmp -- "$proposal" supabase/functions/deno.lock
-          # All other Edge copy lock/config files still match the preserved source.
-          for f in package.json package-lock.json deno.lock supabase/functions/deno.json; do cmp -- "$f" "$clean/$f"; done
-          python3 "$helper" locks "$clean" "$binding"
-          python3 "$helper" locks "$root" "$binding"
-          python3 "$helper" clean "$clean" "$packet/final-tree.tsv"
-          # Report only allowlisted host names/count, never request paths or tokens.
-          sort "$RUNNER_TEMP/w08-registry-hosts.log" | uniq -c
-          echo 'W08_STAGE_A_QUALIFICATION_ONLY; NO_LOCK_ADOPTION; JOINT_VALIDATION_NOT_RUN'
-          # No SQL, business data, paid resource, artifact/cache upload or deployment.
+          offline "$eh" "$ed" deno info --json --frozen-lockfile --config supabase/functions/deno.json --lock=supabase/functions/deno.lock "$fixture" > "$graphs/fixture.json"
+          chmod 444 "$graphs/fixture.json"
+          offline "$eh" "$ed" python3 -B "$helper" graph-trial "$edge" "$ed" "$graphs" "$proposal" "$binding" "$policy" "$receipt" "$edge/$fixture" "$graphs/fixture.json"
+          # No net/read/write/env/run capability flags are granted. All calls use
+          # local synthetic adapter responses; no actual business entry is invoked.
+          offline "$eh" "$ed" deno run --cached-only --frozen --no-prompt --config supabase/functions/deno.json --lock=supabase/functions/deno.lock "$fixture" | tee "$graphs/fixture-log.txt"
+          test "$(grep -Ec '^TON_V[34]_ADAPTER_FIXTURE .* PASS$' "$graphs/fixture-log.txt")" = 13
+          test "$(grep -Ec '^TON_WALLET_INIT_CONSISTENCY .* PASS$' "$graphs/fixture-log.txt")" = 9
+          test "$(grep -Ec '^SUPABASE_2_49_1_SYNTHETIC .* PASS$' "$graphs/fixture-log.txt")" = 4
+          test "$(grep -Fxc 'EXACT_CRYPTO_WORDLIST_QRCODE_FIXTURE PASS' "$graphs/fixture-log.txt")" = 1
+          # Verify final identities, including actual selected cache bytes. Do not
+          # rerun SDK or Root. Original source copy remains unmodified.
+          offline "$eh" "$ed" python3 -B "$helper" graph-trial "$edge" "$ed" "$graphs" "$proposal" "$binding" "$policy" "$receipt" "$edge/$fixture" "$graphs/fixture.json" > "$graphs/final-graph-recheck.jsonl"
+          python3 -B "$helper" check-trial "$edge" "$ctrl" "$clean" "$binding"
+          python3 -B "$helper" clean "$clean" "$packet/final-tree.tsv"
+          sort "$controller_root/w08-registry-hosts.log" | uniq -c
+          echo 'W08_07_EDGE_TRIAL_ONLY; NO_LOCK_OR_EXCEPTION_ADOPTION; JOINT_VALIDATION_NOT_RUN'
+      - name: Remove only this job's verified temporary controller resources
+        if: ${{ always() }}
+        shell: bash
+        env:
+          W08_CONTROLLER_ROOT: ${{ steps.prepare_controller.outputs.root }}
+          W08_CONTROLLER_IDENTITY: ${{ steps.prepare_controller.outputs.identity }}
+          W08_CONTROLLER_OWNER: ${{ steps.prepare_controller.outputs.owner }}
+          W08_CONTROLLER_STARTED: ${{ steps.prepare_controller.outputs.started }}
+        run: |
+          set -euo pipefail
+          # Validate current-step ownership evidence before opening or removing the root.
+          controller_root="${W08_CONTROLLER_ROOT:-}"
+          owner="${GITHUB_RUN_ID}:${GITHUB_RUN_ATTEMPT}:${GITHUB_JOB}"
+          if [[ "$controller_root" != "$RUNNER_TEMP"/w08-a07-controller.* ||
+                "${W08_CONTROLLER_OWNER:-}" != "$owner" ||
+                ! "${W08_CONTROLLER_STARTED:-}" =~ ^[1-9][0-9]{9}$ ]]; then
+            echo 'HOLD: controller resource ownership unconfirmed'; exit 1
+          fi
+          suffix="${controller_root#"$RUNNER_TEMP"/w08-a07-controller.}"
+          if [[ ! "$suffix" =~ ^[A-Za-z0-9]{8}$ || ! -d "$controller_root" || -L "$controller_root" ]]; then
+            echo 'HOLD: controller resource path unconfirmed'; exit 1
+          fi
+          controller_uid="$(id -u)" || { echo 'HOLD: controller identity query failed'; exit 1; }
+          actual_identity="$(stat -c '%d:%i:%u:%a' -- "$controller_root")" || { echo 'HOLD: controller resource identity query failed'; exit 1; }
+          if [[ "$actual_identity" != "${W08_CONTROLLER_IDENTITY:-}" ||
+                ! "$actual_identity" =~ ^[0-9]+:[0-9]+:$controller_uid:700$ ]]; then
+            echo 'HOLD: controller resource identity unconfirmed'; exit 1
+          fi
+          # The private index and interrupted .lock are siblings of w08-clean within
+          # the same verified exclusive root (including partial materialization).
+          # No legacy paths, old marker, other job directory or working-tree index is touched.
+          index="$controller_root/w08-clean.git-index"
+          rm -rf -- "$controller_root"
+          if [[ -e "$controller_root" || -L "$controller_root" ||
+                -e "$index" || -L "$index" || -e "$index.lock" || -L "$index.lock" ]]; then
+            echo 'HOLD: controller or independent Git index cleanup unconfirmed'; exit 1
+          fi
+          echo W08_07_INDEPENDENT_GIT_INDEX_CLEANUP_CONFIRMED
+          echo W08_07_CONTROLLER_CLEANUP_CONFIRMED

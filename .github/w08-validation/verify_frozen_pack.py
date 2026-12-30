@@ -36,9 +36,10 @@ def verify(p, contract):
 
 # Exact one-use batch contract; no embedded self-referential Git hash.
 import os, re, subprocess, urllib.parse
-BATCH='W08-159-R4-STAGE-A-20261230-06'
-PARENT='b63817dd1bfb5388f981f6c7e6733ac58fc1bf05'
-PARENT_TREE='e100a45200be2fe0d231bf4f11812d29aea22878'
+import edge_07_runtime as trial07
+BATCH='W08-159-R4-STAGE-A-20261230-07'
+PARENT='c621e7b2d6a550898f7688ee4b4478d0f17c7e2b'
+PARENT_TREE='e15a6de2b6b1e475d3213d81f5757d4d201eab50'
 BRANCH='refs/heads/work/w08-release-verify-408319be'
 MARKER='.github/w08-validation/dependency-qualified-run.json'
 BASE='.github/w08-validation/'
@@ -50,6 +51,8 @@ PATHS={
     BASE+'source-binding.json',
     BASE+'edge-graph-qualification.UNVERIFIED.REVIEW-ONLY.lock.json',
 }
+ADDED={BASE+'edge-07-deno.json',BASE+'edge-07-fixtures.mjs',BASE+'edge-07-package.json',BASE+'edge-07-policy.json',BASE+'edge-07-trial.lock.json',BASE+'edge_07_runtime.py'}
+PATHS |= ADDED
 PACKAGE_HOSTS={'registry.npmjs.org','jsr.io'}
 def git(repo,*args):
     return subprocess.check_output(['git','-C',str(repo),*args],text=True).strip()
@@ -59,15 +62,16 @@ def bind_event(repo, event, environ):
     require(environ.get('GITHUB_RUN_ATTEMPT')=='1','single first attempt')
     head=git(repo,'rev-parse','HEAD')
     require(event.get('before')==PARENT and event.get('after')==head==environ.get('GITHUB_SHA'),'before/after SHA')
-    require(event.get('ref')==BRANCH and not event.get('forced') and not event.get('deleted') and not event.get('created'),'non-force push')
+    require(event.get('ref')==BRANCH and event.get('forced') is False and event.get('deleted') is False and event.get('created') is False,'non-force push')
     require(git(repo,'rev-list','--parents','-n','1','HEAD').split()==[head,PARENT],'one exact parent')
     require(git(repo,'rev-parse',PARENT+'^{tree}')==PARENT_TREE,'parent tree')
     raw=git(repo,'diff-tree','--no-commit-id','-r','--name-status',PARENT,head)
     changed={MARKER,BASE+'verify_frozen_pack.py',BASE+'source-binding.json','.github/workflows/w08-source-dependency-qualification.yml'}
-    require(set(raw.splitlines())=={'M\t'+p for p in changed} and len(raw.splitlines())==4,'exact four modifications; unchanged source ZIP and Edge proposal')
+    expected_changes={'M\t'+p for p in changed}|{'A\t'+p for p in ADDED}
+    require(set(raw.splitlines())==expected_changes and len(raw.splitlines())==len(expected_changes),'exact trial modifications and additions; unchanged 06 proposal and source ZIP')
     marker=json.loads((repo/MARKER).read_text())
     require(marker.get('batch')==BATCH and marker.get('parent')==PARENT and marker.get('candidate_tree')==TREE,'marker identity')
-    require(marker.get('operation')=='single-stage-a-source-qualification' and set(marker.get('files',{}))==PATHS-{MARKER},'marker scope')
+    require(marker.get('operation')=='single-stage-a-edge-compatibility-trial-07' and set(marker.get('files',{}))==PATHS-{MARKER},'marker scope')
     for p in PATHS:
         f=repo/p
         row=git(repo,'ls-tree','HEAD','--',p)
@@ -79,7 +83,7 @@ def bind_event(repo, event, environ):
         if p!=MARKER:
             require(marker['files'][p]=={'sha256':digest(body),'bytes':len(body),'git_blob':blob},'bound marker payload')
     require(git(repo,'status','--porcelain')=='','clean event checkout')
-    print(json.dumps({'stage':'event_binding','batch':BATCH,'head':head,'parent':PARENT,'tree':git(repo,'rev-parse','HEAD^{tree}'),'paths':6,'marker_sha256':digest((repo/MARKER).read_bytes())},sort_keys=True))
+    print(json.dumps({'stage':'event_binding','batch':BATCH,'head':head,'parent':PARENT,'tree':git(repo,'rev-parse','HEAD^{tree}'),'paths':len(PATHS),'marker_sha256':digest((repo/MARKER).read_bytes())},sort_keys=True))
 
 def clean_source(src, manifest):
     """Check real filesystem against frozen paths, mode and Git blob IDs."""
@@ -226,37 +230,53 @@ def registry_metadata(output,graph_path):
     output.write_text(json.dumps(sources,sort_keys=True)+'\n')
     print(json.dumps({'stage':'official_metadata','metadata':sources},sort_keys=True))
 
+# REVIEW-ONLY delta: each required original import must resolve from its actual
+# source module to the exact approved npm package ID in that entry's code graph.
+# The exact scratch-only mapping and scoped override are in the bound 07 trial policy.
+TON_RESOLVED_ID = '@ton/ton@16.3.0_@ton+core@0.63.1_@ton+crypto@3.3.0'
+TON_REQUIRED_EDGES={'@ton/core@0.63.1_@ton+crypto@3.3.0','@ton/crypto@3.3.0','axios@1.22.0','dataloader@2.2.3','zod@4.6.6'}
+# From the exact, independently verified npm @scure/bip39@2.4.0 release.
+# A matching package ID alone does not prove this resolved submodule.
+BIP39_ENGLISH_SHA256 = 'd87a52ebb094d166717691e624aea3a1bcd45dd04e6c7748e8edb7ae10f3c458'
+BIP39_ENGLISH_SPEC = '@scure/bip39@2.4.0/wordlists/english.js'
+
+def entry_required_imports(entry):
+    root='supabase/functions/'
+    pairs={
+        'ton-proof-verify/index.ts': [('ton-proof-verify/index.ts','npm:@ton/ton',TON_RESOLVED_ID)],
+        'v4-ops-wallet-login/index.ts': [('v4-ops-wallet-login/index.ts','npm:@ton/ton',TON_RESOLVED_ID)],
+        'v4-ops-wallet-verify/index.ts': [('v4-ops-wallet-verify/index.ts','npm:@ton/ton',TON_RESOLVED_ID)],
+        'v4-ops-wallet-step/index.ts': [('v4-ops-wallet-step/verify.ts','npm:@ton/ton',TON_RESOLVED_ID)],
+        'v3-mainnet-settlement-sign/index.ts': [
+            ('v3-mainnet-settlement-sign/index.ts','npm:@ton/ton@16.3.0',TON_RESOLVED_ID),
+            ('v3-mainnet-settlement-sign/index.ts','npm:@ton/crypto@3.3.0','@ton/crypto@3.3.0'),
+            ('v3-mainnet-settlement-sign/index.ts','npm:@scure/bip39@2.4.0','@scure/bip39@2.4.0'),
+            ('v3-mainnet-settlement-sign/index.ts','npm:@scure/bip39@2.4.0/wordlists/english.js','@scure/bip39@2.4.0')],
+        'marketplace-v3-mainnet-purchase-intent/index.ts': [
+            ('_shared/v4-signed-anchor.ts','npm:@ton/crypto@3.3.0','@ton/crypto@3.3.0')],
+        'create-v4-premium-stablecoin-order/index.ts': [
+            ('create-v4-premium-stablecoin-order/index.ts','npm:qrcode@1.5.4','qrcode@1.5.4')],
+    }
+    # This only requires an exact npm result IF a later separately approved
+    # same-version origin mapping exists. Existing esm.sh denial is unchanged.
+    for name in ('admin-resolve-nft','getgems-catalog-sync','gift-public-details','telegram-nft-index-sync'):
+        path=name+'/index.ts'
+        pairs[path]=[(path,'https://esm.sh/@supabase/supabase-js@2.49.1','@supabase/supabase-js@2.49.1')]
+    return {(root+source, literal, pkg) for source,literal,pkg in pairs.get(entry.removeprefix(root),[])}
+
 def graph_receipt(q,cache,graphs,proposal,contract,metadata):
     """Offline comparison of 61 actual deno info JSON outputs. Unrecognized format stops."""
     g=json.loads(proposal.read_text()); expected=edge_list(q,contract)
-    snapshots=set(); reached=set(); jsr_reached=set(); ton_snapshot=set(); ton_reached=set()
+    snapshots=set(); reached=set(); jsr_reached=set(); ton_snapshot=set(); ton_reached=set(); ton_entries_proven=set()
     for i,entry in enumerate(expected):
         d=json.loads((graphs/f'{i:02d}.json').read_text())
         require(isinstance(d.get('npmPackages',{}),dict) and isinstance(d.get('modules'),list),'unsupported deno info format')
         require(d.get('roots')==[(q/entry).resolve().as_uri()],'graph root mismatch')
-        packages=d.get('npmPackages',{})
-        ids=set(); edges={}; ton_here=set(); module_jsr={}
-        for key,record in packages.items():
-            key=key.removeprefix('npm:')
-            require(key in g['npm'],'actual npm resolution outside proposal')
-            require(isinstance(record.get('localPath'),str),'npm local path missing')
-            local=Path(record['localPath']).resolve()
-            require(local.is_relative_to(cache.resolve()) or (local.is_relative_to(q.resolve()) and 'node_modules' in local.relative_to(q.resolve()).parts),'npm source outside clean cache')
-            pkg=json.loads((local/'package.json').read_text())
-            m=re.fullmatch(r'(@[^/]+/[^@]+|[^@]+)@([^@_]+)(?:_.*)?',key)
-            require(m and (pkg['name'],pkg['version'])==m.groups(),'actual npm package mismatch')
-            ids.add(key)
-            # Deno 2.9.9 info.rs serializes the entire npm resolution snapshot here,
-            # including packages unrelated to this entry. Edges are package IDs.
-            deps=record.get('dependencies')
-            require(isinstance(deps,list) and all(isinstance(x,str) for x in deps),'actual npm snapshot dependency schema')
-            edges[key]={x.removeprefix('npm:') for x in deps}
-            if key.startswith('@ton/ton@16.3.0_'):
-                found={v for v in edges[key] if v.startswith('zod@')}
-                require(found=={'zod@4.6.6'},'actual TON resolved Zod mismatch')
-                require(pkg.get('dependencies',{}).get('zod')==metadata['@ton/ton']['zod_range'],'TON package range mismatch')
-                ton_here.add(key)
-        require(all(v<=ids for v in edges.values()),'npm snapshot dependency absent')
+        edges,package_paths=trial07.check_snapshot(d,q,cache,metadata)
+        ids=set(edges); ton_here={k for k in ids if k==TON_RESOLVED_ID}; module_jsr={}
+        require(ids<=set(g['npm']),'actual npm resolution outside proposal')
+        if ton_here:
+            require(edges[TON_RESOLVED_ID]==TON_REQUIRED_EDGES,'actual TON resolved peer/child edge mismatch')
         modules={}
         for mod in d['modules']:
             require(not mod.get('error'),'module resolution error')
@@ -270,6 +290,7 @@ def graph_receipt(q,cache,graphs,proposal,contract,metadata):
                 k=m.group(1)+'@'+m.group(2)
                 require(k in g['jsr'],'actual JSR outside proposal')
                 module_jsr[spec]=k
+                trial07.verify_jsr(mod,k,metadata,cache)
             elif spec.startswith('file:'):
                 f=Path(urllib.parse.unquote(urllib.parse.urlsplit(spec).path)).resolve()
                 require(f.is_relative_to(q.resolve()) or f.is_relative_to(cache.resolve()),'module outside clean source/cache')
@@ -289,10 +310,27 @@ def graph_receipt(q,cache,graphs,proposal,contract,metadata):
             if resolution is None: return []
             require(isinstance(resolution,dict) and isinstance(resolution.get('specifier'),str) and not resolution.get('error'),'unsupported or failed graph edge')
             return [resolution['specifier']]
+        # The original source anchor must be reachable from its root through
+        # code edges alone. Types may still contribute to the wider dependency
+        # receipt, but cannot establish business execution reachability.
+        code_pending=[d['roots'][0]]; code_visited=set()
+        while code_pending:
+            spec=resolve(code_pending.pop())
+            if spec in code_visited: continue
+            code_visited.add(spec)
+            deps=modules[spec].get('dependencies',[])
+            require(isinstance(deps,list),'unsupported code module edges')
+            for dep in deps:
+                require(isinstance(dep,dict),'unsupported code module dependency')
+                code_pending.extend(targets(dep.get('code')))
         # Walk only the given entry's resolved code/type graph. npmPackage is
         # emitted on npm modules and npm import edges by Deno 2.9.9 info.rs.
         # The snapshot supplies transitive package edges, not the entry seeds.
         pending=[d['roots'][0]]; visited=set(); seeds=set(); entry_jsr=set()
+        required=entry_required_imports(entry); found_imports=set()
+        required_by_module={ (q/source).resolve().as_uri(): {} for source,_,_ in required }
+        for source,literal,pkg in required:
+            required_by_module[(q/source).resolve().as_uri()][literal]=(source,literal,pkg)
         while pending:
             spec=resolve(pending.pop())
             if spec in visited: continue
@@ -307,6 +345,25 @@ def graph_receipt(q,cache,graphs,proposal,contract,metadata):
                 require(isinstance(dep,dict),'unsupported module dependency')
                 outgoing=targets(dep.get('code'))+targets(dep.get('types'))
                 pending.extend(outgoing)
+                if spec in required_by_module and dep.get('specifier') in required_by_module[spec]:
+                    triple=required_by_module[spec][dep['specifier']]
+                    target=targets(dep.get('code'))
+                    require(len(target)==1,'required original import has no resolved code edge: '+entry)
+                    require(spec in code_visited,'required original import source lacks root code path: '+entry)
+                    target_spec=resolve(target[0])
+                    actual=modules[target_spec]
+                    require(actual.get('kind')=='npm' and actual.get('npmPackage','').removeprefix('npm:')==triple[2],
+                            'required original import resolved wrong package: '+entry)
+                    require(target_spec in code_visited,'required original import target lacks root code path: '+entry)
+                    if triple[1].endswith('/wordlists/english.js'):
+                        require(target_spec.removeprefix('npm:').removeprefix('/')==BIP39_ENGLISH_SPEC,
+                                'required bip39 English resolved subpath mismatch')
+                        package_root=package_paths[triple[2]]
+                        wordlist=package_root/'wordlists'/'english.js'
+                        require(not wordlist.is_symlink() and wordlist.resolve().is_relative_to(package_root)
+                                and wordlist.is_file() and digest(wordlist.read_bytes())==BIP39_ENGLISH_SHA256,
+                                'required bip39 English published file identity mismatch')
+                    found_imports.add(triple)
                 if 'npmPackage' in dep:
                     pkg=dep['npmPackage']
                     require(isinstance(pkg,str) and pkg.removeprefix('npm:') in ids and bool(outgoing),'npm dependency lacks resolved graph edge')
@@ -322,13 +379,116 @@ def graph_receipt(q,cache,graphs,proposal,contract,metadata):
             pkg=pending.pop()
             if pkg in closure: continue
             closure.add(pkg); pending.extend(edges[pkg]-closure)
+        trial07.verify_packages(closure,package_paths,metadata)
+        require(found_imports==required,'required original import evidence missing: '+entry)
+        if any(pkg==TON_RESOLVED_ID for _,_,pkg in required):
+            require(TON_RESOLVED_ID in seeds and TON_RESOLVED_ID in closure and
+                    edges[TON_RESOLVED_ID]&{'zod@4.6.6'}=={'zod@4.6.6'} and
+                    'zod@4.6.6' in closure,'entry TON/Zod relation absent: '+entry)
+            ton_entries_proven.add(entry)
         snapshots.update(ids); reached.update(closure); jsr_reached.update(entry_jsr)
         ton_snapshot.update(ton_here); ton_reached.update(ton_here&closure)
-        print(json.dumps({'entry':entry,'npm_snapshot':sorted(ids),'npm_graph_seeds':sorted(seeds),'npm_entry_reachable':sorted(closure),'npm_snapshot_only':sorted(ids-closure),'jsr_entry_reachable':sorted(entry_jsr),'module_count':len(modules),'entry_reachable_module_count':len(visited)},separators=(',',':')))
+        print(json.dumps({'entry':entry,'npm_snapshot':sorted(ids),'npm_graph_seeds':sorted(seeds),'npm_entry_reachable':sorted(closure),'npm_snapshot_only':sorted(ids-closure),'jsr_entry_reachable':sorted(entry_jsr),'module_count':len(modules),'entry_reachable_module_count':len(visited),'entry_code_reachable_module_count':len(code_visited),'required_original_imports_proven':sorted(found_imports)},separators=(',',':')))
     require(bool(ton_snapshot) and bool(ton_reached) and 'zod@4.6.6' in reached,'TON -> Zod entry-reachable relation not observed')
+    require(len(ton_entries_proven)==5,'five exact TON entry reachability proofs required')
+    if '_policy' in metadata:
+        require('@supabase/functions-js@2.120.1' in jsr_reached,'required JSR type module not observed')
+        require('@supabase/supabase-js@2.118.0' in reached and '@supabase/supabase-js@2.49.1' in reached,'both exact Supabase versions required')
     # Frozen checks plus actual graph parsing qualify resolution; this is not
     # proof of runtime execution/imports or independent hashing of all tarballs.
-    print(json.dumps({'stage':'edge_graph_receipt','entries':61,'npm_snapshot':{k:g['npm'][k]['integrity'] for k in sorted(snapshots)},'npm_entry_reachable':{k:g['npm'][k]['integrity'] for k in sorted(reached)},'npm_snapshot_only':sorted(snapshots-reached),'npm_not_in_snapshot':sorted(set(g['npm'])-snapshots),'jsr_entry_reachable':{k:g['jsr'][k]['integrity'] for k in sorted(jsr_reached)},'jsr_not_entry_reachable':sorted(set(g['jsr'])-jsr_reached),'ton_zod_entry_reachable':['zod@4.6.6'],'official_range':metadata['@ton/ton']['zod_range'],'reachability_semantics':'resolved entry code/type graph and npm snapshot transitive package edges, not runtime execution','graph_adopted':False},sort_keys=True))
+    print(json.dumps({'stage':'edge_graph_receipt','entries':61,'npm_snapshot':{k:g['npm'][k]['integrity'] for k in sorted(snapshots)},'npm_entry_reachable':{k:g['npm'][k]['integrity'] for k in sorted(reached)},'npm_snapshot_only':sorted(snapshots-reached),'npm_not_in_snapshot':sorted(set(g['npm'])-snapshots),'jsr_entry_reachable':{k:g['jsr'][k]['integrity'] for k in sorted(jsr_reached)},'jsr_not_entry_reachable':sorted(set(g['jsr'])-jsr_reached),'ton_zod_entry_reachable':['zod@4.6.6'],'ton_exact_entries_proven':sorted(ton_entries_proven),'official_range':metadata['@ton/ton']['zod_range'],'reachability_semantics':'required original import anchors and targets reachable by code only; wider closure includes code/types plus npm snapshot transitive edges; not runtime execution','graph_adopted':False,'publisher_bytes_verified_in_actual_trial':('_policy' in metadata)},sort_keys=True))
+
+# REVIEW ONLY: additional prerequisite after successful business graph receipt.
+# The actual runner must prove the same fixed runtime, lock bytes, clean source
+# and cache before/after these info calls and the subsequent offline SDK run.
+# This comparison is not wired into the historic 06 executable control.
+def rpc_fixture_graph_receipt(q,cache,graphs,proposal,contract,fixture_path,fixture_info,metadata):
+    expected=edge_list(q,contract)
+    d=json.loads(fixture_info.read_text())
+    require(fixture_path.resolve().is_relative_to(q.resolve()) and d.get('roots')==[fixture_path.resolve().as_uri()],'fixture root mismatch')
+    fe,fp=trial07.check_snapshot(d,q,cache,metadata)
+    require(fe.get(TON_RESOLVED_ID)==TON_REQUIRED_EDGES,'fixture TON required edge missing')
+    fc=trial07.closure(fe,{TON_RESOLVED_ID})
+    trial07.verify_packages(fc,fp,metadata)
+    count=0; differences=[]
+    for i,entry in enumerate(expected):
+        if not any(k==TON_RESOLVED_ID for _,_,k in entry_required_imports(entry)): continue
+        business=json.loads((graphs/f'{i:02d}.json').read_text())
+        require(business.get('roots')==[(q/entry).resolve().as_uri()],'fixture comparison business root mismatch')
+        be,bp=trial07.check_snapshot(business,q,cache,metadata)
+        require(be.get(TON_RESOLVED_ID)==TON_REQUIRED_EDGES,'business TON required edge missing')
+        bc=trial07.closure(be,{TON_RESOLVED_ID})
+        trial07.verify_packages(bc,bp,metadata)
+        require(fc==bc and all(fe[k]==be[k] and fp[k]==bp[k] for k in fc),'fixture and business frozen package instances or dependency edges differ')
+        differences.append({'entry':entry,'business_snapshot_only':sorted(set(be)-set(fe)),'fixture_snapshot_only':sorted(set(fe)-set(be))})
+        count+=1
+    require(count==5,'fixture requires five business TON graph comparisons')
+    mods=d.get('modules');require(isinstance(mods,list),'fixture module graph absent')
+    byspec={m.get('specifier'):m for m in mods}
+    require(len(byspec)==len(mods) and all(isinstance(k,str) and not v.get('error') for k,v in byspec.items()),'invalid fixture modules')
+    require(all(k.startswith(('file:','npm:','node:')) for k in byspec),'unapproved fixture module scheme')
+    for k in byspec:
+        if k.startswith('file:'):
+            path=Path(urllib.parse.unquote(urllib.parse.urlsplit(k).path)).resolve()
+            require(path.is_relative_to(q.resolve()) or path.is_relative_to(cache.resolve()),'fixture module outside source/cache')
+    redirects=d.get('redirects',{});require(isinstance(redirects,dict),'fixture redirects schema')
+    expected_imports={'npm:@ton/ton@16.3.0':TON_RESOLVED_ID,'npm:@ton/core@0.63.1':'@ton/core@0.63.1_@ton+crypto@3.3.0','npm:@ton/crypto@3.3.0':'@ton/crypto@3.3.0','npm:@scure/bip39@2.4.0':'@scure/bip39@2.4.0','npm:@scure/bip39@2.4.0/wordlists/english.js':'@scure/bip39@2.4.0','npm:qrcode@1.5.4':'qrcode@1.5.4','npm:@supabase/supabase-js@2.49.1':'@supabase/supabase-js@2.49.1'}
+    found=set();root=d['roots'][0];require(root in byspec,'fixture root module absent')
+    for dep in byspec[root].get('dependencies',[]):
+        lit=dep.get('specifier')
+        if lit not in expected_imports:continue
+        code=dep.get('code')
+        require(isinstance(code,dict) and isinstance(code.get('specifier'),str) and not code.get('error'),'fixture required import lacks code edge')
+        target=code['specifier'];seen=set()
+        while target in redirects:
+            require(target not in seen,'fixture redirect cycle');seen.add(target);target=redirects[target]
+        actual=byspec.get(target,{})
+        require(actual.get('kind')=='npm' and actual.get('npmPackage','').removeprefix('npm:')==expected_imports[lit],'fixture required import resolves different package')
+        if lit.endswith('/wordlists/english.js'):
+            require(target.removeprefix('npm:').removeprefix('/')==BIP39_ENGLISH_SPEC,'fixture English wordlist subpath')
+        found.add(lit)
+    require(found==set(expected_imports),'fixture required direct imports missing')
+    all_closure=trial07.closure(fe,set(expected_imports.values()))
+    trial07.verify_packages(all_closure,fp,metadata)
+    wordlist=fp['@scure/bip39@2.4.0']/'wordlists'/'english.js'
+    require(wordlist.is_file() and digest(wordlist.read_bytes())==BIP39_ENGLISH_SHA256,'fixture English published identity')
+    return {'fixture_same_TON_closure_and_paths':True,'business_TON_entries_compared':count,'ton_transitive_count':len(fc),
+            'snapshot_only_differences_bound_to_approved_graph':differences,'required_fixture_code_imports':sorted(found),'runtime_execution_proven':False,'graph_adopted':False}
+
+# Scratch-only trial materialization and final byte comparison. No business source changed.
+def prepare_trial(q,ctrl,binding):
+    lock_bytes(q,binding)
+    policy=json.loads((ctrl/'edge-07-policy.json').read_text())
+    for n,h in policy['files'].items():require(digest((ctrl/n).read_bytes())==h,'bound trial config/lock file')
+    base=q/'supabase/functions'
+    require(not (base/'package.json').exists() and not (base/'w08-edge-07-fixtures.mjs').exists(),'unexpected original trial paths')
+    for src,dest in [('edge-07-trial.lock.json','deno.lock'),('edge-07-deno.json','deno.json'),('edge-07-package.json','package.json'),('edge-07-fixtures.mjs','w08-edge-07-fixtures.mjs')]:
+        out=base/dest;require(not out.is_symlink(),'trial destination symlink');out.write_bytes((ctrl/src).read_bytes())
+    trial07.lock_consistency(policy,json.loads((base/'deno.lock').read_bytes()))
+
+def check_trial(q,ctrl,original,binding):
+    base=q/'supabase/functions';policy=json.loads((ctrl/'edge-07-policy.json').read_text())
+    for src,dest in [('edge-07-trial.lock.json','deno.lock'),('edge-07-deno.json','deno.json'),('edge-07-package.json','package.json'),('edge-07-fixtures.mjs','w08-edge-07-fixtures.mjs')]:
+        require((base/dest).is_file() and not (base/dest).is_symlink() and (base/dest).read_bytes()==(ctrl/src).read_bytes(),'trial lock/config/fixture drift')
+    # Original bytes retained in clean and original workspace paths unchanged.
+    lock_bytes(original,binding)
+    for f in ('package.json','package-lock.json','deno.lock'):
+        require((q/f).read_bytes()==(original/f).read_bytes(),'root lock/config drift')
+    # Validate all original source files except the two explicitly substituted
+    # Edge files. Ignore only generated node_modules directories of the trial.
+    for root,dirs,files in os.walk(original):
+        for f in files:
+            source=Path(root)/f;rel=source.relative_to(original)
+            if rel.as_posix() in ('supabase/functions/deno.json','supabase/functions/deno.lock'):continue
+            target=q/rel;require(target.is_file() and not target.is_symlink() and target.read_bytes()==source.read_bytes(),'trial business source drift')
+    expected={p.relative_to(original).as_posix() for p in original.rglob('*') if p.is_file()}|{'supabase/functions/package.json','supabase/functions/w08-edge-07-fixtures.mjs'}
+    for root,dirs,files in os.walk(q,followlinks=False):
+        for n in list(dirs):
+            p=Path(root)/n
+            if n=='node_modules' and p==base/'node_modules':dirs.remove(n);continue
+            require(not p.is_symlink() and n not in ('.git','dist','node_modules'),'unexpected trial directory')
+        for f in files:require((Path(root)/f).relative_to(q).as_posix() in expected,'unexpected trial file')
+    print('W08_07_TRIAL_DIFF_ONLY_VERIFIED')
 
 # Permission qualification is read-only; never execute a command as the
 # target through its own sudo and never alter sudoers to obtain a PASS.
@@ -440,7 +600,7 @@ def qualify_temp_uid(user, expected_uid):
 
 def main():
     args=sys.argv[1:]
-    if len(args)==2 and args[0]!="proxy": print(json.dumps(verify(Path(args[0]),json.loads(Path(args[1]).read_text())),sort_keys=True));return
+    if len(args)==2 and args[0].endswith(".zip"): print(json.dumps(verify(Path(args[0]),json.loads(Path(args[1]).read_text())),sort_keys=True));return
     cmd,*a=args
     if cmd=='bind' and len(a)==2:bind_event(Path(a[0]),json.loads(Path(a[1]).read_text()),os.environ)
     elif cmd=='clean' and len(a)==2:print('clean source manifest',clean_source(Path(a[0]),Path(a[1])))
@@ -450,7 +610,14 @@ def main():
     elif cmd=='uid-gate' and len(a)==2:qualify_temp_uid(a[0],a[1])
     elif cmd=='proxy' and len(a)==1:serve_proxy(int(a[0]))
     elif cmd=='metadata' and len(a)==2:registry_metadata(Path(a[0]),Path(a[1]))
-    elif cmd=='graph' and len(a)==6:graph_receipt(*map(Path,a[:4]),json.loads(Path(a[4]).read_text()),json.loads(Path(a[5]).read_text()))
+    elif cmd=='prepare-trial' and len(a)==3:prepare_trial(Path(a[0]),Path(a[1]),json.loads(Path(a[2]).read_text()))
+    elif cmd=='check-trial' and len(a)==4:check_trial(Path(a[0]),Path(a[1]),Path(a[2]),json.loads(Path(a[3]).read_text()))
+    elif cmd=='acquire-trial' and len(a)==4:trial07.acquire(*map(Path,a))
+    elif cmd=='graph-trial' and len(a)==9:
+        q,cache,graphs,proposal=map(Path,a[:4]); binding=json.loads(Path(a[4]).read_text())
+        ctx=trial07.context(Path(a[5]),proposal,Path(a[6]))
+        graph_receipt(q,cache,graphs,proposal,binding,ctx)
+        print(json.dumps(rpc_fixture_graph_receipt(q,cache,graphs,proposal,binding,Path(a[7]),Path(a[8]),ctx),sort_keys=True))
     else:raise ValueError('invalid Stage A helper invocation')
 if __name__=='__main__':
     try: main()

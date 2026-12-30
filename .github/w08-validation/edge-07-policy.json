@@ -1,0 +1,1418 @@
+{
+  "batch": "W08-159-R4-STAGE-A-20261230-07",
+  "exception": {
+    "dependency": "zod@4.6.6",
+    "parent": "@ton/ton@16.3.0_@ton+core@0.63.1_@ton+crypto@3.3.0",
+    "range": "^3.21.4",
+    "scope": "isolated trial only; original range FAIL"
+  },
+  "excluded_dormant_jsr": {
+    "@std/assert@1.0.19": {
+      "dependencies": [
+        "jsr:@std/internal"
+      ],
+      "integrity": "eaada96ee120cb980bc47e040f82814d786fe8162ecc53c91d8df60b8755991e"
+    },
+    "@std/internal@1.0.14": {
+      "integrity": "291516b3d4c35024d6ffbc0a9df5bf4c64116e05b50012cf846710152d2ffdf7"
+    }
+  },
+  "excluded_dormant_npm": {
+    "@tonconnect/isomorphic-eventsource@0.0.2": {
+      "dependencies": [
+        "eventsource"
+      ],
+      "integrity": "sha512-B4UoIjPi0QkvIzZH5fV3BQLWrqSYABdrzZQSI9sJA9aA+iC0ohOzFwVVGXanlxeDAy1bcvPbb29f6sVUk0UnnQ=="
+    },
+    "@tonconnect/isomorphic-fetch@0.0.3": {
+      "dependencies": [
+        "node-fetch"
+      ],
+      "integrity": "sha512-jIg5nTrDwnite4fXao3dD83eCpTvInTjZon/rZZrIftIegh4XxyVb5G2mpMqXrVGk1e8SVXm3Kj5OtfMplQs0w=="
+    },
+    "@tonconnect/protocol@3.0.0": {
+      "dependencies": [
+        "tweetnacl",
+        "tweetnacl-util"
+      ],
+      "integrity": "sha512-YqwllY12+rXsAZgKD5mlRBb6wXEbe9jKXMCFOV387yCKQDMnwXK1fbgKWrroPp9fPDtQHXhilZQNnuAKS/iR/w=="
+    },
+    "@tonconnect/sdk@5.1.2": {
+      "dependencies": [
+        "@tonconnect/isomorphic-eventsource",
+        "@tonconnect/isomorphic-fetch",
+        "@tonconnect/protocol"
+      ],
+      "integrity": "sha512-ImtVFu/TfXJ+xXTUDCUIcg134FoEsDW7JWWy1YxEsJQaeYphhANbo2UEhuOqTzFxo+rO5UxSyAiGRflhFCnjww=="
+    },
+    "eventsource@2.0.2": {
+      "integrity": "sha512-IzUmBGPR3+oUG9dUeXynyNmf91/3zUSJg1lCktzKw47OXuhco54U3r9B7O4XX+Rb1Itm9OZ2b0RkTs10bICOxA=="
+    },
+    "tweetnacl-util@0.15.1": {
+      "integrity": "sha512-RKJBIj8lySrShN4w6i/BonWp2Z/uxwC3h4y7xsRrpP59ZboCd0GpEVsOnMDYLMmKBpYhb5TgHzZXy7wTfYFBRw=="
+    }
+  },
+  "excluded_reference_type": "@types/node@20.1.3",
+  "files": {
+    "edge-07-deno.json": "6c0af6bccd1c40a72ccf6b28a6d5a5536e8e832f21e877632e2124dceef1dbb2",
+    "edge-07-package.json": "60a5fc5d873aab29f7050777dac2429bcf455e763534e5992e684377ab597f3f",
+    "edge-07-trial.lock.json": "84c276a6bf4a21d788341255191458f8a32f1c74fbebcf1d46221224197fe5fe"
+  },
+  "jsr": {
+    "@supabase/functions-js@2.120.1": {
+      "dependencies": [
+        "npm:openai"
+      ],
+      "integrity": "ea7bb0bafcae6a3cc1cfab17d14bfbe4926e67816030c0e359c16766a28f6392"
+    }
+  },
+  "mapping": {
+    "https://esm.sh/@supabase/supabase-js@2.49.1": "npm:@supabase/supabase-js@2.49.1"
+  },
+  "npm": {
+    "@noble/hashes@2.4.0": {
+      "edges": [],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==",
+      "name": "@noble/hashes",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "e1946149b780017b2564fcc092cb01c04e1d7f20627d0296c17da8868f4436dc",
+      "tarball": "https://registry.npmjs.org/@noble/hashes/-/hashes-2.4.0.tgz",
+      "version": "2.4.0"
+    },
+    "@scure/bip39@2.4.0": {
+      "edges": [
+        "@noble/hashes@2.4.0"
+      ],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-82dxFbZUYboyOf0AXiydsQrFQ5Q4h9mX+O2UkE91ROYmsc0BKMGZLwDmy96Jpa2+vrtoxomjUhy1RPIgH/r2nA==",
+      "name": "@scure/bip39",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "1bb104db8c58b59902096deae953c86c920b1da3dd8dcad3ba34c2fea14435f8",
+      "tarball": "https://registry.npmjs.org/@scure/bip39/-/bip39-2.4.0.tgz",
+      "version": "2.4.0"
+    },
+    "@supabase/auth-js@2.118.0": {
+      "edges": [
+        "tslib@2.8.1"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-xWfPXyhS2KDSfAneMtI6p/tBnbdiz/5vaRKXEqUfzfC9WCniKr2Ds5o5G7RIGig0bom4z6wUY9zaV07WDVTfnQ==",
+      "name": "@supabase/auth-js",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/@supabase/auth-js/-/auth-js-2.118.0.tgz",
+      "version": "2.118.0"
+    },
+    "@supabase/auth-js@2.68.0": {
+      "edges": [
+        "@supabase/node-fetch@2.6.15"
+      ],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-odG7nb7aOmZPUXk6SwL2JchSsn36Ppx11i2yWMIc/meUO2B2HK9YwZHPK06utD9Ql9ke7JKDbwGin/8prHKxxQ==",
+      "name": "@supabase/auth-js",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "c87f39b37aee784650410b52c87748656c2b930c419cdaaa4790092163a3e5dc",
+      "tarball": "https://registry.npmjs.org/@supabase/auth-js/-/auth-js-2.68.0.tgz",
+      "version": "2.68.0"
+    },
+    "@supabase/functions-js@2.118.0": {
+      "edges": [
+        "tslib@2.8.1"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-4ofletPa/noKAU6KHeqsd3FztGzRPUEJRey1MKY0o+PIHaVePqRPShIXtl37gcVyIWaFM+zNg6r9zh0uUSFOSA==",
+      "name": "@supabase/functions-js",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/@supabase/functions-js/-/functions-js-2.118.0.tgz",
+      "version": "2.118.0"
+    },
+    "@supabase/functions-js@2.4.4": {
+      "edges": [
+        "@supabase/node-fetch@2.6.15"
+      ],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-WL2p6r4AXNGwop7iwvul2BvOtuJ1YQy8EbOd0dhG1oN1q8el/BIRSFCFnWAMM/vJJlHWLi4ad22sKbKr9mvjoA==",
+      "name": "@supabase/functions-js",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "8d722d6ca9078d7a48b50abec630bbb372487c6b3352667b586f58fda92af00e",
+      "tarball": "https://registry.npmjs.org/@supabase/functions-js/-/functions-js-2.4.4.tgz",
+      "version": "2.4.4"
+    },
+    "@supabase/node-fetch@2.6.15": {
+      "edges": [
+        "whatwg-url@5.0.0"
+      ],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-1ibVeYUacxWYi9i0cf5efil6adJ9WRyZBLivgjs+AUpewx1F3xPi7gLgaASI2SmIQxPoCEjAsLAzKPgMJVgOUQ==",
+      "name": "@supabase/node-fetch",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "6fa94be6c412bcab9283f0e6854a7cd12c3d8d57e3b51f8075fb5d883304c950",
+      "tarball": "https://registry.npmjs.org/@supabase/node-fetch/-/node-fetch-2.6.15.tgz",
+      "version": "2.6.15"
+    },
+    "@supabase/phoenix@0.4.5": {
+      "edges": [],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-aAn9H9ovVyeApKy11OWOrrOGq8DV68yWeH4ud2lN9fzn4aO8Zb5GLL9m1pUg9nLqIcT+ZDfAcsZe0E/nqdv2lw==",
+      "name": "@supabase/phoenix",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/@supabase/phoenix/-/phoenix-0.4.5.tgz",
+      "version": "0.4.5"
+    },
+    "@supabase/postgrest-js@1.19.2": {
+      "edges": [
+        "@supabase/node-fetch@2.6.15"
+      ],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-MXRbk4wpwhWl9IN6rIY1mR8uZCCG4MZAEji942ve6nMwIqnBgBnZhZlON6zTTs6fgveMnoCILpZv1+K91jN+ow==",
+      "name": "@supabase/postgrest-js",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "175c0b37227f1923f1295d70050cda24ecfd639e1887b338142bbff226051ade",
+      "tarball": "https://registry.npmjs.org/@supabase/postgrest-js/-/postgrest-js-1.19.2.tgz",
+      "version": "1.19.2"
+    },
+    "@supabase/postgrest-js@2.118.0": {
+      "edges": [
+        "tslib@2.8.1"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-JXy+37KPApHsyotaQACovv/Jy9E22rfiWLRuT+2UjoEAcAIelDFIrsF/FY47Dy19mO7lI0Tq+zDCX8oJ2Ozfiw==",
+      "name": "@supabase/postgrest-js",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/@supabase/postgrest-js/-/postgrest-js-2.118.0.tgz",
+      "version": "2.118.0"
+    },
+    "@supabase/realtime-js@2.11.2": {
+      "edges": [
+        "@supabase/node-fetch@2.6.15",
+        "@types/phoenix@1.5.6",
+        "@types/ws@8.5.10",
+        "ws@8.18.0"
+      ],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-u/XeuL2Y0QEhXSoIPZZwR6wMXgB+RQbJzG9VErA3VghVt7uRfSVsjeqd7m5GhX3JR6dM/WRmLbVR8URpDWG4+w==",
+      "name": "@supabase/realtime-js",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "9b2eabb222f08b508f9e231f3c6222f8bca4f120ec2501d86c019addc82a130b",
+      "tarball": "https://registry.npmjs.org/@supabase/realtime-js/-/realtime-js-2.11.2.tgz",
+      "version": "2.11.2"
+    },
+    "@supabase/realtime-js@2.118.0": {
+      "edges": [
+        "@supabase/phoenix@0.4.5",
+        "tslib@2.8.1"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-pzCIEWjqD5/xqEZQerpt+q9rsgYkcrkgCJgf0W2ULqC4fYUeB/p9CFa3t9vn+IVh6dMN9r4ZCE262lZvUC+Bfw==",
+      "name": "@supabase/realtime-js",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/@supabase/realtime-js/-/realtime-js-2.118.0.tgz",
+      "version": "2.118.0"
+    },
+    "@supabase/storage-js@2.118.0": {
+      "edges": [
+        "iceberg-js@0.8.1",
+        "tslib@2.8.1"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-5MNkKt2Moy7Jud/sPX7/28BwdDxZMCVHGJT00b8op3KRa9LKSjOAYU5IcfGWIstaasAqY8GkbA6oI3IRDgB1YQ==",
+      "name": "@supabase/storage-js",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/@supabase/storage-js/-/storage-js-2.118.0.tgz",
+      "version": "2.118.0"
+    },
+    "@supabase/storage-js@2.7.1": {
+      "edges": [
+        "@supabase/node-fetch@2.6.15"
+      ],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-asYHcyDR1fKqrMpytAS1zjyEfvxuOIp1CIXX7ji4lHHcJKqyk+sLl/Vxgm4sN6u8zvuUtae9e4kDxQP2qrwWBA==",
+      "name": "@supabase/storage-js",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "5fe6b6362ce29512888d3787c8be179ff40f5b37bda8d0b4e7a0afb73dec8819",
+      "tarball": "https://registry.npmjs.org/@supabase/storage-js/-/storage-js-2.7.1.tgz",
+      "version": "2.7.1"
+    },
+    "@supabase/supabase-js@2.118.0": {
+      "edges": [
+        "@supabase/auth-js@2.118.0",
+        "@supabase/functions-js@2.118.0",
+        "@supabase/postgrest-js@2.118.0",
+        "@supabase/realtime-js@2.118.0",
+        "@supabase/storage-js@2.118.0"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-FxI8UXMVC2UG7IkeiI8fuQZqq2oI3JeSuN8MPIC2RLVaoEAxKS0nqE6kii9Ewpq8f9gNPM6git1Y8f0vN/QLFw==",
+      "name": "@supabase/supabase-js",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/@supabase/supabase-js/-/supabase-js-2.118.0.tgz",
+      "version": "2.118.0"
+    },
+    "@supabase/supabase-js@2.49.1": {
+      "edges": [
+        "@supabase/auth-js@2.68.0",
+        "@supabase/functions-js@2.4.4",
+        "@supabase/node-fetch@2.6.15",
+        "@supabase/postgrest-js@1.19.2",
+        "@supabase/realtime-js@2.11.2",
+        "@supabase/storage-js@2.7.1"
+      ],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-lKaptKQB5/juEF5+jzmBeZlz69MdHZuxf+0f50NwhL+IE//m4ZnOeWlsKRjjsM0fVayZiQKqLvYdBn0RLkhGiQ==",
+      "name": "@supabase/supabase-js",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "d03c5fc4fae67760db96dd8af2de5444f1820880701abdf6697be6a0485c5367",
+      "tarball": "https://registry.npmjs.org/@supabase/supabase-js/-/supabase-js-2.49.1.tgz",
+      "version": "2.49.1"
+    },
+    "@ton/core@0.63.1_@ton+crypto@3.3.0": {
+      "edges": [
+        "@ton/crypto@3.3.0"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-hDWMjlKzc18W2E4OeV3hUP8ohRJNHPD4Wd1+AQJj8zshZyCRT0usrvnExgbNUTo/vntDqCGMzgYWbXxyaA+L4g==",
+      "name": "@ton/core",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/@ton/core/-/core-0.63.1.tgz",
+      "version": "0.63.1"
+    },
+    "@ton/crypto-primitives@2.1.0": {
+      "edges": [
+        "jssha@3.2.0"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-PQesoyPgqyI6vzYtCXw4/ZzevePc4VGcJtFwf08v10OevVJHVfW238KBdpj1kEDQkxWLeuNHEpTECNFKnP6tow==",
+      "name": "@ton/crypto-primitives",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/@ton/crypto-primitives/-/crypto-primitives-2.1.0.tgz",
+      "version": "2.1.0"
+    },
+    "@ton/crypto@3.3.0": {
+      "edges": [
+        "@ton/crypto-primitives@2.1.0",
+        "jssha@3.2.0",
+        "tweetnacl@1.0.3"
+      ],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-/A6CYGgA/H36OZ9BbTaGerKtzWp50rg67ZCH2oIjV1NcrBaCK9Z343M+CxedvM7Haf3f/Ee9EhxyeTp0GKMUpA==",
+      "name": "@ton/crypto",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "1396ec20e228895d437f63009e6740083def2423d97781e49e5ccc8921d9673c",
+      "tarball": "https://registry.npmjs.org/@ton/crypto/-/crypto-3.3.0.tgz",
+      "version": "3.3.0"
+    },
+    "@ton/ton@16.3.0_@ton+core@0.63.1_@ton+crypto@3.3.0": {
+      "edges": [
+        "@ton/core@0.63.1_@ton+crypto@3.3.0",
+        "@ton/crypto@3.3.0",
+        "axios@1.22.0",
+        "dataloader@2.2.3",
+        "zod@4.6.6"
+      ],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-iafYCLYVD2+ZrqbnJA7CvuZ13hUVQSmmOAxx8Ozo2pgl0HHjj004hdoHzrdE0XCHdj7AOZB3zcZaHBVJxQOh9Q==",
+      "name": "@ton/ton",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "1e0cc170e4fd769725e20b2af3c6f9e884a84dd9b3bf59445f230403e7b4a660",
+      "tarball": "https://registry.npmjs.org/@ton/ton/-/ton-16.3.0.tgz",
+      "version": "16.3.0"
+    },
+    "@types/node-fetch@2.6.13": {
+      "edges": [
+        "@types/node@18.19.130",
+        "form-data@4.0.7"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-QGpRVpzSaUs30JBSGPjOg4Uveu384erbHBoT1zeONvyCfwQxIkUshLAOqN/k9EjGviPRmWTTe6aH2qySWKTVSw==",
+      "name": "@types/node-fetch",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/@types/node-fetch/-/node-fetch-2.6.13.tgz",
+      "version": "2.6.13"
+    },
+    "@types/node@18.19.130": {
+      "edges": [
+        "undici-types@5.26.5"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-GRaXQx6jGfL8sKfaIDD6OupbIHBr9jv7Jnaml9tB7l4v068PAOXqfcujMMo5PhbIs6ggR1XODELqahT2R8v0fg==",
+      "name": "@types/node",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/@types/node/-/node-18.19.130.tgz",
+      "version": "18.19.130"
+    },
+    "@types/phoenix@1.5.6": {
+      "edges": [],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-e7jZ6I9uyRGsg7MNwQcarmBvRlbGb9DibbocE9crVnxqsy6C23RMxLWbJ2CQ3vgCW7taoL1L+F02EcjA6ld7XA==",
+      "name": "@types/phoenix",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "0224daa6971c5a922f4afd7087d171b711db1bcc6ba6d979ef0bcde1850c134c",
+      "tarball": "https://registry.npmjs.org/@types/phoenix/-/phoenix-1.5.6.tgz",
+      "version": "1.5.6"
+    },
+    "@types/ws@8.5.10": {
+      "edges": [
+        "@types/node@18.19.130"
+      ],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-vmQSUcfalpIq0R9q7uTo2lXs6eGIpt9wtnLdMv9LVpIjCA/+ufZRozlVoVelIYixx1ugCBKDhn89vnsEGOCx9A==",
+      "name": "@types/ws",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "0444855d4735b353cb1fcf0fd1cd43675b24cf678aff4165f561611e684f2fe7",
+      "tarball": "https://registry.npmjs.org/@types/ws/-/ws-8.5.10.tgz",
+      "version": "8.5.10"
+    },
+    "abort-controller@3.0.0": {
+      "edges": [
+        "event-target-shim@5.0.1"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-h8lQ8tacZYnR3vNQTgibj+tODHI5/+l06Au2Pcriv/Gmet0eaj4TwWH41sO9wnHDiQsEj19q0drzdWdeAHtweg==",
+      "name": "abort-controller",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/abort-controller/-/abort-controller-3.0.0.tgz",
+      "version": "3.0.0"
+    },
+    "agent-base@6.0.2": {
+      "edges": [
+        "debug@4.4.3"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-RZNwNclF7+MS/8bDg70amg32dyeZGZxiDuQmZxKLAlQjr3jGyLx+4Kkk58UO7D2QdgFIQCovuSuZESne6RG6XQ==",
+      "name": "agent-base",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/agent-base/-/agent-base-6.0.2.tgz",
+      "version": "6.0.2"
+    },
+    "agentkeepalive@4.6.0": {
+      "edges": [
+        "humanize-ms@1.2.1"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-kja8j7PjmncONqaTsB8fQ+wE2mSU2DJ9D4XKoJ5PFWIdRMa6SLSN1ff4mOr4jCbfRSsxR4keIiySJU0N9T5hIQ==",
+      "name": "agentkeepalive",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/agentkeepalive/-/agentkeepalive-4.6.0.tgz",
+      "version": "4.6.0"
+    },
+    "ansi-regex@5.0.1": {
+      "edges": [],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ==",
+      "name": "ansi-regex",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "0e0eadcdaada805db5d85b53ad5cdca0760b996ee199ec9658e7b34aa6c8e0d9",
+      "tarball": "https://registry.npmjs.org/ansi-regex/-/ansi-regex-5.0.1.tgz",
+      "version": "5.0.1"
+    },
+    "ansi-styles@4.3.0": {
+      "edges": [
+        "color-convert@2.0.1"
+      ],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-zbB9rCJAT1rbjiVDb2hqKFHNYLxgtk8NURxZ3IZwD3F6NtxbXZQCnnSi1Lkx+IDohdPlFp222wVALIheZJQSEg==",
+      "name": "ansi-styles",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "2c539a46d85ab6033183997434d2d9a5ca2ceefc12b4db9022f564784cd7987f",
+      "tarball": "https://registry.npmjs.org/ansi-styles/-/ansi-styles-4.3.0.tgz",
+      "version": "4.3.0"
+    },
+    "asynckit@0.4.0": {
+      "edges": [],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-Oei9OH4tRh0YqU3GxhX79dM/mwVgvbZJaSNaRk+bshkj0S5cfHcgYakreBjrHwatXKbz+IoIdYLxrKim2MjW0Q==",
+      "name": "asynckit",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/asynckit/-/asynckit-0.4.0.tgz",
+      "version": "0.4.0"
+    },
+    "axios@1.22.0": {
+      "edges": [
+        "follow-redirects@1.16.3",
+        "form-data@4.0.7",
+        "https-proxy-agent@5.0.1"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-lVasoE0YvI6ep7jo1dAsukB7lV6VO7uqQZv03ylIc4g7Y2Vamnl0Fim+EBPgp24gUPgqbDXRAMvynAW4KK119g==",
+      "name": "axios",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/axios/-/axios-1.22.0.tgz",
+      "version": "1.22.0"
+    },
+    "call-bind-apply-helpers@1.0.2": {
+      "edges": [
+        "es-errors@1.3.0",
+        "function-bind@1.1.2"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-Sp1ablJ0ivDkSzjcaJdxEunN5/XvksFJ2sMBFfq6x0ryhQV/2b/KwFe21cMpmHtPOSij8K99/wSfoEuTObmuMQ==",
+      "name": "call-bind-apply-helpers",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/call-bind-apply-helpers/-/call-bind-apply-helpers-1.0.2.tgz",
+      "version": "1.0.2"
+    },
+    "camelcase@5.3.1": {
+      "edges": [],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-L28STB170nwWS63UjtlEOE3dldQApaJXZkOI1uMFfzf3rRuPegHaHesyee+YxQ+W6SvRDQV6UrdOdRiR153wJg==",
+      "name": "camelcase",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "c609324ab889515f2f7354ddcc319b6080c9b76f2ac1441c03da031c85458696",
+      "tarball": "https://registry.npmjs.org/camelcase/-/camelcase-5.3.1.tgz",
+      "version": "5.3.1"
+    },
+    "cliui@6.0.0": {
+      "edges": [
+        "string-width@4.2.3",
+        "strip-ansi@6.0.1",
+        "wrap-ansi@6.2.0"
+      ],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-t6wbgtoCXvAzst7QgXxJYqPt0usEfbgQdftEPbLL/cvv6HPE5VgvqCuAIDR0NgU52ds6rFwqrgakNLrHEjCbrQ==",
+      "name": "cliui",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "538bfc9753338f8eb816c46e7e541b3bbada18446cf8b5149cfaaafff01acbd8",
+      "tarball": "https://registry.npmjs.org/cliui/-/cliui-6.0.0.tgz",
+      "version": "6.0.0"
+    },
+    "color-convert@2.0.1": {
+      "edges": [
+        "color-name@1.1.4"
+      ],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-RRECPsj7iu/xb5oKYcsFHSppFNnsj/52OVTRKb4zP5onXwVF3zVmmToNcOfGC+CRDpfK/U584fMg38ZHCaElKQ==",
+      "name": "color-convert",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "920fa43538c019a085dbbf04cb6f72cc337624e5f5217519f0e7b2ef784e7ce1",
+      "tarball": "https://registry.npmjs.org/color-convert/-/color-convert-2.0.1.tgz",
+      "version": "2.0.1"
+    },
+    "color-name@1.1.4": {
+      "edges": [],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-dOy+3AuW3a2wNbZHIuMZpTcgjGuLU/uBL/ubcZF9OXbDo8ff4O8yVp5Bf0efS8uEoYo5q4Fx7dY9OgQGXgAsQA==",
+      "name": "color-name",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "507b7c4461e8eb941355af9a59e9a7e02cd0e7c6176b48d1809766344f3f1708",
+      "tarball": "https://registry.npmjs.org/color-name/-/color-name-1.1.4.tgz",
+      "version": "1.1.4"
+    },
+    "combined-stream@1.0.8": {
+      "edges": [
+        "delayed-stream@1.0.0"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-FQN4MRfuJeHf7cBbBMJFXhKSDq+2kAArBlmRBvcvFE5BB1HZKXtSFASDhdlz9zOYwxh8lDdnvmMOe/+5cdoEdg==",
+      "name": "combined-stream",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/combined-stream/-/combined-stream-1.0.8.tgz",
+      "version": "1.0.8"
+    },
+    "dataloader@2.2.3": {
+      "edges": [],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-y2krtASINtPFS1rSDjacrFgn1dcUuoREVabwlOGOe4SdxenREqwjwjElAdwvbGM7kgZz9a3KVicWR7vcz8rnzA==",
+      "name": "dataloader",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/dataloader/-/dataloader-2.2.3.tgz",
+      "version": "2.2.3"
+    },
+    "debug@4.4.3": {
+      "edges": [
+        "ms@2.1.3"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA==",
+      "name": "debug",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/debug/-/debug-4.4.3.tgz",
+      "version": "4.4.3"
+    },
+    "decamelize@1.2.0": {
+      "edges": [],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-z2S+W9X73hAUUki+N+9Za2lBlun89zigOyGrsax+KUQ6wKW4ZoWpEYBkGhQjwAjjDCkWxhY0VKEhk8wzY7F5cA==",
+      "name": "decamelize",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "b4adeff510e38c3a02703bcba72ffbe3c65b591f13c78c6a459b5e801a3e2864",
+      "tarball": "https://registry.npmjs.org/decamelize/-/decamelize-1.2.0.tgz",
+      "version": "1.2.0"
+    },
+    "delayed-stream@1.0.0": {
+      "edges": [],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-ZySD7Nf91aLB0RxL4KGrKHBXl7Eds1DAmEdcoVawXnLD7SDhpNgtuII2aAkg7a7QS41jxPSZ17p4VdGnMHk3MQ==",
+      "name": "delayed-stream",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/delayed-stream/-/delayed-stream-1.0.0.tgz",
+      "version": "1.0.0"
+    },
+    "dijkstrajs@1.0.2": {
+      "edges": [],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-QV6PMaHTCNmKSeP6QoXhVTw9snc9VD8MulTT0Bd99Pacp4SS1cjcrYPgBPmibqKVtMJJfqC6XvOXgPMEEPH/fg==",
+      "name": "dijkstrajs",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "6b7f16281d331846afd689042d6fd0e1d4f035b5d64deac28fdac96597f3f82a",
+      "tarball": "https://registry.npmjs.org/dijkstrajs/-/dijkstrajs-1.0.2.tgz",
+      "version": "1.0.2"
+    },
+    "dunder-proto@1.0.1": {
+      "edges": [
+        "call-bind-apply-helpers@1.0.2",
+        "es-errors@1.3.0",
+        "gopd@1.2.0"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-KIN/nDJBQRcXw0MLVhZE9iQHmG68qAVIBg9CqmUYjmQIhgij9U5MFvrqkUL5FbtyyzZuOeOt0zdeRe4UY7ct+A==",
+      "name": "dunder-proto",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/dunder-proto/-/dunder-proto-1.0.1.tgz",
+      "version": "1.0.1"
+    },
+    "emoji-regex@8.0.0": {
+      "edges": [],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-MSjYzcWNOA0ewAHpz0MxpYFvwg6yjy1NG3xteoqz644VCo/RPgnr1/GGt+ic3iJTzQ8Eu3TdM14SawnVUmGE6A==",
+      "name": "emoji-regex",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "b5ccd9fbfb08098eefbeb6b6b4b40db6db3acf9243e327e039925aa8661cb107",
+      "tarball": "https://registry.npmjs.org/emoji-regex/-/emoji-regex-8.0.0.tgz",
+      "version": "8.0.0"
+    },
+    "es-define-property@1.0.1": {
+      "edges": [],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-e3nRfgfUZ4rNGL232gUgX06QNyyez04KdjFrF+LTRoOXmrOgFKDg4BCdsjW8EnT69eqdYGmRpJwiPVYNrCaW3g==",
+      "name": "es-define-property",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/es-define-property/-/es-define-property-1.0.1.tgz",
+      "version": "1.0.1"
+    },
+    "es-errors@1.3.0": {
+      "edges": [],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-Zf5H2Kxt2xjTvbJvP2ZWLEICxA6j+hAmMzIlypy4xcBg1vKVnx89Wy0GbS+kf5cwCVFFzdCFh2XSCFNULS6csw==",
+      "name": "es-errors",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/es-errors/-/es-errors-1.3.0.tgz",
+      "version": "1.3.0"
+    },
+    "es-object-atoms@1.1.2": {
+      "edges": [
+        "es-errors@1.3.0"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-HWcBoN6NileqtSydK2FqHbS/LoDd2pqrnQHLyJzBj4kOp/ky2MWMN694xOfkK8/SnUsW2DH7EfyVlydKCsm1Zw==",
+      "name": "es-object-atoms",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/es-object-atoms/-/es-object-atoms-1.1.2.tgz",
+      "version": "1.1.2"
+    },
+    "es-set-tostringtag@2.1.0": {
+      "edges": [
+        "es-errors@1.3.0",
+        "get-intrinsic@1.3.0",
+        "has-tostringtag@1.0.2",
+        "hasown@2.0.4"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-j6vWzfrGVfyXxge+O0x5sh6cvxAog0a/4Rdd2K36zCMV5eJ+/+tOAngRO8cODMNWbVRdVlmGZQL2YS3yR8bIUA==",
+      "name": "es-set-tostringtag",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/es-set-tostringtag/-/es-set-tostringtag-2.1.0.tgz",
+      "version": "2.1.0"
+    },
+    "event-target-shim@5.0.1": {
+      "edges": [],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-i/2XbnSz/uxRCU6+NdVJgKWDTM427+MqYbkQzD321DuCQJUqOuJKIA0IM2+W2xtYHdKOmZ4dR6fExsd4SXL+WQ==",
+      "name": "event-target-shim",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/event-target-shim/-/event-target-shim-5.0.1.tgz",
+      "version": "5.0.1"
+    },
+    "find-up@4.1.0": {
+      "edges": [
+        "locate-path@5.0.0",
+        "path-exists@4.0.0"
+      ],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-PpOwAdQ/YlXQ2vj8a3h8IipDuYRi3wceVQQGYWxNINccq40Anw7BlsEXCMbt1Zt+OLA6Fq9suIpIWD0OsnISlw==",
+      "name": "find-up",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "33a9b0535306d2e05e0a27088b68344b52ac767d576ef60b7ab173aa0d5a26eb",
+      "tarball": "https://registry.npmjs.org/find-up/-/find-up-4.1.0.tgz",
+      "version": "4.1.0"
+    },
+    "follow-redirects@1.16.3": {
+      "edges": [],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-toOSoqN6d51Wjf1aOFJYcoVv1aND9rj/CwjLU0Vz40oDuSpWDayCeKe4JpL5NL0WdFvoOOCI3BRo69HahjbR1A==",
+      "name": "follow-redirects",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/follow-redirects/-/follow-redirects-1.16.3.tgz",
+      "version": "1.16.3"
+    },
+    "form-data-encoder@1.7.2": {
+      "edges": [],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-qfqtYan3rxrnCk1VYaA4H+Ms9xdpPqvLZa6xmMgFvhO32x7/3J/ExcTd6qpxM0vH2GdMI+poehyBZvqfMTto8A==",
+      "name": "form-data-encoder",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/form-data-encoder/-/form-data-encoder-1.7.2.tgz",
+      "version": "1.7.2"
+    },
+    "form-data@4.0.7": {
+      "edges": [
+        "asynckit@0.4.0",
+        "combined-stream@1.0.8",
+        "es-set-tostringtag@2.1.0",
+        "hasown@2.0.4",
+        "mime-types@2.1.35"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-ih1mhUKO67ZUiadFzRnVmvt++G5h/Cvz2+NBUrxB9ll8z89J3sTnvxRWFXPNttCUE0+XYUnWm8zrBx2xJ89J5g==",
+      "name": "form-data",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/form-data/-/form-data-4.0.7.tgz",
+      "version": "4.0.7"
+    },
+    "formdata-node@4.4.1": {
+      "edges": [
+        "node-domexception@1.0.0",
+        "web-streams-polyfill@4.0.0-beta.3"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-0iirZp3uVDjVGt9p49aTaqjk84TrglENEDuqfdlZQ1roC9CWlPk6Avf8EEnZNcAqPonwkG35x4n3ww/1THYAeQ==",
+      "name": "formdata-node",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/formdata-node/-/formdata-node-4.4.1.tgz",
+      "version": "4.4.1"
+    },
+    "function-bind@1.1.2": {
+      "edges": [],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-7XHNxH7qX9xG5mIwxkhumTox/MIRNcOgDrxWsMt2pAr23WHp6MrRlN7FBSFpCpr+oVO0F744iUgR82nJMfG2SA==",
+      "name": "function-bind",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/function-bind/-/function-bind-1.1.2.tgz",
+      "version": "1.1.2"
+    },
+    "get-caller-file@2.0.5": {
+      "edges": [],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-DyFP3BM/3YHTQOCUL/w0OZHR0lpKeGrxotcHWcqNEdnltqFwXVfhEBQ94eIo34AfQpo0rGki4cyIiftY06h2Fg==",
+      "name": "get-caller-file",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "7b13e1c81949ff4c1baae4ac4e34990492d5e8a86dab7e3b90027b1f5126935f",
+      "tarball": "https://registry.npmjs.org/get-caller-file/-/get-caller-file-2.0.5.tgz",
+      "version": "2.0.5"
+    },
+    "get-intrinsic@1.3.0": {
+      "edges": [
+        "call-bind-apply-helpers@1.0.2",
+        "es-define-property@1.0.1",
+        "es-errors@1.3.0",
+        "es-object-atoms@1.1.2",
+        "function-bind@1.1.2",
+        "get-proto@1.0.1",
+        "gopd@1.2.0",
+        "has-symbols@1.1.0",
+        "hasown@2.0.4",
+        "math-intrinsics@1.1.0"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-9fSjSaos/fRIVIp+xSJlE6lfwhES7LNtKaCBIamHsjr2na1BiABJPo0mOjjz8GJDURarmCPGqaiVg5mfjb98CQ==",
+      "name": "get-intrinsic",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/get-intrinsic/-/get-intrinsic-1.3.0.tgz",
+      "version": "1.3.0"
+    },
+    "get-proto@1.0.1": {
+      "edges": [
+        "dunder-proto@1.0.1",
+        "es-object-atoms@1.1.2"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-sTSfBjoXBp89JvIKIefqw7U2CCebsc74kiY6awiGogKtoSGbgjYE/G/+l9sF3MWFPNc9IcoOC4ODfKHfxFmp0g==",
+      "name": "get-proto",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/get-proto/-/get-proto-1.0.1.tgz",
+      "version": "1.0.1"
+    },
+    "gopd@1.2.0": {
+      "edges": [],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-ZUKRh6/kUFoAiTAtTYPZJ3hw9wNxx+BIBOijnlG9PnrJsCcSjs1wyyD6vJpaYtgnzDrKYRSqf3OO6Rfa93xsRg==",
+      "name": "gopd",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/gopd/-/gopd-1.2.0.tgz",
+      "version": "1.2.0"
+    },
+    "has-symbols@1.1.0": {
+      "edges": [],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-1cDNdwJ2Jaohmb3sg4OmKaMBwuC48sYni5HUw2DvsC8LjGTLK9h+eb1X6RyuOHe4hT0ULCW68iomhjUoKUqlPQ==",
+      "name": "has-symbols",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/has-symbols/-/has-symbols-1.1.0.tgz",
+      "version": "1.1.0"
+    },
+    "has-tostringtag@1.0.2": {
+      "edges": [
+        "has-symbols@1.1.0"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-NqADB8VjPFLM2V0VvHUewwwsw0ZWBaIdgo+ieHtK3hasLz4qeCRjYcqfB6AQrBggRKppKF8L52/VqdVsO47Dlw==",
+      "name": "has-tostringtag",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/has-tostringtag/-/has-tostringtag-1.0.2.tgz",
+      "version": "1.0.2"
+    },
+    "hasown@2.0.4": {
+      "edges": [
+        "function-bind@1.1.2"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==",
+      "name": "hasown",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/hasown/-/hasown-2.0.4.tgz",
+      "version": "2.0.4"
+    },
+    "https-proxy-agent@5.0.1": {
+      "edges": [
+        "agent-base@6.0.2",
+        "debug@4.4.3"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-dFcAjpTQFgoLMzC2VwU+C/CbS7uRL0lWmxDITmqm7C+7F0Odmj6s9l6alZc6AELXhrnggM2CeWSXHGOdX2YtwA==",
+      "name": "https-proxy-agent",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/https-proxy-agent/-/https-proxy-agent-5.0.1.tgz",
+      "version": "5.0.1"
+    },
+    "humanize-ms@1.2.1": {
+      "edges": [
+        "ms@2.1.3"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-Fl70vYtsAFb/C06PTS9dZBo7ihau+Tu/DNCk/OyHhea07S+aeMWpFFkUaXRa8fI+ScZbEI8dfSxwY7gxZ9SAVQ==",
+      "name": "humanize-ms",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/humanize-ms/-/humanize-ms-1.2.1.tgz",
+      "version": "1.2.1"
+    },
+    "iceberg-js@0.8.1": {
+      "edges": [],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-1dhVQZXhcHje7798IVM+xoo/1ZdVfzOMIc8/rgVSijRK38EDqOJoGula9N/8ZI5RD8QTxNQtK/Gozpr+qUqRRA==",
+      "name": "iceberg-js",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/iceberg-js/-/iceberg-js-0.8.1.tgz",
+      "version": "0.8.1"
+    },
+    "is-fullwidth-code-point@3.0.0": {
+      "edges": [],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-zymm5+u+sCsSWyD9qNaejV3DFvhCKclKdizYaJUuHA83RLjb7nSuGnddCHGv0hk+KY7BMAlsWeK4Ueg6EV6XQg==",
+      "name": "is-fullwidth-code-point",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "6f415dae5dc6070f1b42daee6165eab941a97101982305facc8bafdaf300bc4a",
+      "tarball": "https://registry.npmjs.org/is-fullwidth-code-point/-/is-fullwidth-code-point-3.0.0.tgz",
+      "version": "3.0.0"
+    },
+    "jose@6.1.0": {
+      "edges": [],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-TTQJyoEoKcC1lscpVDCSsVgYzUDg/0Bt3WE//WiTPK6uOCQC2KZS4MpugbMWt/zyjkopgZoXhZuCi00gLudfUA==",
+      "name": "jose",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/jose/-/jose-6.1.0.tgz",
+      "version": "6.1.0"
+    },
+    "jssha@3.2.0": {
+      "edges": [],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-QuruyBENDWdN4tZwJbQq7/eAK85FqrI4oDbXjy5IBhYD+2pTJyBUWZe8ctWaCkrV0gy6AaelgOZZBMeswEa/6Q==",
+      "name": "jssha",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/jssha/-/jssha-3.2.0.tgz",
+      "version": "3.2.0"
+    },
+    "locate-path@5.0.0": {
+      "edges": [
+        "p-locate@4.1.0"
+      ],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-t7hw9pI+WvuwNJXwk5zVHpyhIqzg2qTlklJOf0mVxGSbe3Fp2VieZcduNYjaLDoy6p9uGpQEGWG87WpMKlNq8g==",
+      "name": "locate-path",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "ae3d1b9360a435840a81a8c7da29f59630dd793c3f39a08f15f73fd3894053b7",
+      "tarball": "https://registry.npmjs.org/locate-path/-/locate-path-5.0.0.tgz",
+      "version": "5.0.0"
+    },
+    "math-intrinsics@1.1.0": {
+      "edges": [],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-/IXtbwEk5HTPyEwyKX6hGkYXxM9nbj64B+ilVJnC/R6B0pH5G4V3b0pVbL7DBj4tkhBAppbQUlf6F6Xl9LHu1g==",
+      "name": "math-intrinsics",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/math-intrinsics/-/math-intrinsics-1.1.0.tgz",
+      "version": "1.1.0"
+    },
+    "mime-db@1.52.0": {
+      "edges": [],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-sPU4uV7dYlvtWJxwwxHD0PuihVNiE7TyAbQ5SWxDCB9mUYvOgroQOwYQQOKPJ8CIbE+1ETVlOoK1UC2nU3gYvg==",
+      "name": "mime-db",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/mime-db/-/mime-db-1.52.0.tgz",
+      "version": "1.52.0"
+    },
+    "mime-types@2.1.35": {
+      "edges": [
+        "mime-db@1.52.0"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-ZDY+bPm5zTTF+YpCrAU9nK0UgICYPT0QtT1NZWFv4s++TNkcgVaT0g6+4R2uI4MjQjzysHB1zxuWL50hzaeXiw==",
+      "name": "mime-types",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/mime-types/-/mime-types-2.1.35.tgz",
+      "version": "2.1.35"
+    },
+    "ms@2.1.3": {
+      "edges": [],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==",
+      "name": "ms",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/ms/-/ms-2.1.3.tgz",
+      "version": "2.1.3"
+    },
+    "node-domexception@1.0.0": {
+      "edges": [],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-/jKZoMpw0F8GRwl4/eLROPA3cfcXtLApP0QzLmUT/HuPCZWyB7IY9ZrMeKw2O/nFIqPQB3PVM9aYm0F312AXDQ==",
+      "name": "node-domexception",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/node-domexception/-/node-domexception-1.0.0.tgz",
+      "version": "1.0.0"
+    },
+    "node-fetch@2.7.0": {
+      "edges": [
+        "whatwg-url@5.0.0"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-c4FRfUm/dbcWZ7U+1Wq0AwCyFL+3nt2bEw05wfxSz+DWpWsitgmSgYmy2dQdWyKC1694ELPqMs/YzUSNozLt8A==",
+      "name": "node-fetch",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/node-fetch/-/node-fetch-2.7.0.tgz",
+      "version": "2.7.0"
+    },
+    "openai@4.104.0": {
+      "edges": [
+        "@types/node-fetch@2.6.13",
+        "@types/node@18.19.130",
+        "abort-controller@3.0.0",
+        "agentkeepalive@4.6.0",
+        "form-data-encoder@1.7.2",
+        "formdata-node@4.4.1",
+        "node-fetch@2.7.0"
+      ],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-p99EFNsA/yX6UhVO93f5kJsDRLAg+CTA2RBqdHK4RtK8u5IJw32Hyb2dTGKbnnFmnuoBv5r7Z2CURI9sGZpSuA==",
+      "name": "openai",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/openai/-/openai-4.104.0.tgz",
+      "version": "4.104.0"
+    },
+    "p-limit@2.3.0": {
+      "edges": [
+        "p-try@2.2.0"
+      ],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-//88mFWSJx8lxCzwdAABTJL2MyWB12+eIY7MDL2SqLmAkeKU9qxRvWuSyTjm3FUmpBEMuFfckAIqEaVGUDxb6w==",
+      "name": "p-limit",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "384b452409cfeb5c6fa82dc68ebfa498b24717b74fb8d3fe6eb2bb89908db295",
+      "tarball": "https://registry.npmjs.org/p-limit/-/p-limit-2.3.0.tgz",
+      "version": "2.3.0"
+    },
+    "p-locate@4.1.0": {
+      "edges": [
+        "p-limit@2.3.0"
+      ],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-R79ZZ/0wAxKGu3oYMlz8jy/kbhsNrS7SKZ7PxEHBgJ5+F2mtFW2fK2cOtBh1cHYkQsbzFV7I+EoRKe6Yt0oK7A==",
+      "name": "p-locate",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "d95a6ae462e3d967deb0c250bda1c3bbebfe86a58832d27b204c7b74a76fa5f0",
+      "tarball": "https://registry.npmjs.org/p-locate/-/p-locate-4.1.0.tgz",
+      "version": "4.1.0"
+    },
+    "p-try@2.2.0": {
+      "edges": [],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-R4nPAVTAU0B9D35/Gk3uJf/7XYbQcyohSKdvAxIRSNghFl4e71hVoGnBNQz9cWaXxO2I10KTC+3jMdvvoKw6dQ==",
+      "name": "p-try",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "a390b2b89899df950afc0304eaba7cd1f5e3746b2e370758a9b50f177e713790",
+      "tarball": "https://registry.npmjs.org/p-try/-/p-try-2.2.0.tgz",
+      "version": "2.2.0"
+    },
+    "path-exists@4.0.0": {
+      "edges": [],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-ak9Qy5Q7jYb2Wwcey5Fpvg2KoAc/ZIhLSLOSBmRmygPsGwkVVt0fZa0qrtMz+m6tJTAHfZQ8FnmB4MG4LWy7/w==",
+      "name": "path-exists",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "dbb535c9302ce9b3f777ece3ff055cc8d88890a1e1deddc045340aef76fb775c",
+      "tarball": "https://registry.npmjs.org/path-exists/-/path-exists-4.0.0.tgz",
+      "version": "4.0.0"
+    },
+    "pngjs@5.0.0": {
+      "edges": [],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-40QW5YalBNfQo5yRYmiw7Yz6TKKVr3h6970B2YE+3fQpsWcrbj1PzJgxeJ19DRQjhMbKPIuMY8rFaXc8moolVw==",
+      "name": "pngjs",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "4d960bbbe078022d7a36822e2874f884c7410ead111f3603d69d70fc7af36f20",
+      "tarball": "https://registry.npmjs.org/pngjs/-/pngjs-5.0.0.tgz",
+      "version": "5.0.0"
+    },
+    "qrcode@1.5.4": {
+      "edges": [
+        "dijkstrajs@1.0.2",
+        "pngjs@5.0.0",
+        "yargs@15.4.1"
+      ],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-1ca71Zgiu6ORjHqFBDpnSMTR2ReToX4l1Au1VFLyVeBTFavzQnv5JxMFr3ukHVKpSrSA2MCk0lNJSykjUfz7Zg==",
+      "name": "qrcode",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "0c7274f0c299f39c2fddf54a2e0039b785977b0173c02d0b3f65fad68923e2b0",
+      "tarball": "https://registry.npmjs.org/qrcode/-/qrcode-1.5.4.tgz",
+      "version": "1.5.4"
+    },
+    "require-directory@2.1.1": {
+      "edges": [],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-fGxEI7+wsG9xrvdjsrlmL22OMTTiHRwAMroiEeMgq8gzoLC/PQr7RsRDSTLUg/bZAZtF+TVIkHc6/4RIKrui+Q==",
+      "name": "require-directory",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "703bee0844360383fe4a8792d4a5a562647426a053e7597a1d272ac554f386c8",
+      "tarball": "https://registry.npmjs.org/require-directory/-/require-directory-2.1.1.tgz",
+      "version": "2.1.1"
+    },
+    "require-main-filename@2.0.0": {
+      "edges": [],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-NKN5kMDylKuldxYLSUfrbo5Tuzh4hd+2E8NPPX02mZtn1VuREQToYe/ZdlJy+J3uCpfaiGF05e7B8W0iXbQHmg==",
+      "name": "require-main-filename",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "c5bb566318fb6091c7c2ac7c0aba6eeb7b332ffcfafad2268a2dc12a4d428e00",
+      "tarball": "https://registry.npmjs.org/require-main-filename/-/require-main-filename-2.0.0.tgz",
+      "version": "2.0.0"
+    },
+    "set-blocking@2.0.0": {
+      "edges": [],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-KiKBS8AnWGEyLzofFfmvKwpdPzqiy16LvQfK3yv/fVH7Bj13/wl3JSR1J+rfgRE9q7xUJK4qvgS8raSOeLUehw==",
+      "name": "set-blocking",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "d934aee7db9e09da09e87724743315ffe888130aa6e04fbbdecac985f6ae693d",
+      "tarball": "https://registry.npmjs.org/set-blocking/-/set-blocking-2.0.0.tgz",
+      "version": "2.0.0"
+    },
+    "string-width@4.2.3": {
+      "edges": [
+        "emoji-regex@8.0.0",
+        "is-fullwidth-code-point@3.0.0",
+        "strip-ansi@6.0.1"
+      ],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-wKyQRQpjJ0sIp62ErSZdGsjMJWsap5oRNihHhu6G7JVO/9jIB6UyevL+tXuOqrng8j/cxKTWyWUwvSTriiZz/g==",
+      "name": "string-width",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "adbb4fb1b26e8069af99adff0079369c93f17cf887b91086691d671ddbd52934",
+      "tarball": "https://registry.npmjs.org/string-width/-/string-width-4.2.3.tgz",
+      "version": "4.2.3"
+    },
+    "strip-ansi@6.0.1": {
+      "edges": [
+        "ansi-regex@5.0.1"
+      ],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-Y38VPSHcqkFrCpFnQ9vuSXmquuv5oXOKpGeT6aGrr3o3Gc9AlVa6JBfUSOCnbxGGZF+/0ooI7KrPuUSztUdU5A==",
+      "name": "strip-ansi",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "9bdb75d0bff49f156dd8c3bcb0e06b3fa96c3d88ddd4c342a4345866a40c08ca",
+      "tarball": "https://registry.npmjs.org/strip-ansi/-/strip-ansi-6.0.1.tgz",
+      "version": "6.0.1"
+    },
+    "tr46@0.0.3": {
+      "edges": [],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-N3WMsuqV66lT30CrXNbEjx4GEwlow3v6rr4mCcv6prnfwhS01rkgyFdjPNBYd9br7LpXV1+Emh01fHnq2Gdgrw==",
+      "name": "tr46",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "164ae1eb32cea353551bbc7f9358dcaae4ffabbe65ec37a92ca464a9570a2a0a",
+      "tarball": "https://registry.npmjs.org/tr46/-/tr46-0.0.3.tgz",
+      "version": "0.0.3"
+    },
+    "tslib@2.8.1": {
+      "edges": [],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w==",
+      "name": "tslib",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/tslib/-/tslib-2.8.1.tgz",
+      "version": "2.8.1"
+    },
+    "tweetnacl@1.0.3": {
+      "edges": [],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-6rt+RN7aOi1nGMyC4Xa5DdYiukl2UWCbcJft7YhxReBGQD7OAM8Pbxw6YMo4r2diNEA8FEmu32YOn9rhaiE5yw==",
+      "name": "tweetnacl",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/tweetnacl/-/tweetnacl-1.0.3.tgz",
+      "version": "1.0.3"
+    },
+    "undici-types@5.26.5": {
+      "edges": [],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-JlCMO+ehdEIKqlFxk6IfVoAUVmgz7cU7zD/h9XZ0qzeosSHmUJVOzSQvvYSYWXkFXC+IfLKSIffhv0sVZup6pA==",
+      "name": "undici-types",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/undici-types/-/undici-types-5.26.5.tgz",
+      "version": "5.26.5"
+    },
+    "web-streams-polyfill@4.0.0-beta.3": {
+      "edges": [],
+      "evidence": "prior frozen integrity only; acquire and verify actual bytes in approved 07",
+      "integrity": "sha512-QW95TCTaHmsYfHDybGMwO5IJIM93I/6vTRk+daHTWFPhwh+C8Cg7j7XyKrwrj8Ib6vYXe0ocYNrmzY4xAAN6ug==",
+      "name": "web-streams-polyfill",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": null,
+      "tarball": "https://registry.npmjs.org/web-streams-polyfill/-/web-streams-polyfill-4.0.0-beta.3.tgz",
+      "version": "4.0.0-beta.3"
+    },
+    "webidl-conversions@3.0.1": {
+      "edges": [],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-2JAn3z8AR6rjK8Sm8orRC0h/bcl/DqL7tRPdGZ4I1CjdF+EaMLmYxBHyXuKL849eucPFhvBoxMsflfOb8kxaeQ==",
+      "name": "webidl-conversions",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "e4dfc34b40947c2cf0038cd95fa6de21f4dac93224a7ad8e169205f5c2e22da8",
+      "tarball": "https://registry.npmjs.org/webidl-conversions/-/webidl-conversions-3.0.1.tgz",
+      "version": "3.0.1"
+    },
+    "whatwg-url@5.0.0": {
+      "edges": [
+        "tr46@0.0.3",
+        "webidl-conversions@3.0.1"
+      ],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-saE57nupxk6v3HY35+jzBwYa0rKSy0XR8JSxZPwgLr7ys0IBzhGviA1/TUGJLmSVqs8pb9AnvICXEuOHLprYTw==",
+      "name": "whatwg-url",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "b09dc471f573a876eeac3902b8c1da62af5cdbbca2c6fba4a06f119f89cb7ed3",
+      "tarball": "https://registry.npmjs.org/whatwg-url/-/whatwg-url-5.0.0.tgz",
+      "version": "5.0.0"
+    },
+    "which-module@2.0.0": {
+      "edges": [],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-B+enWhmw6cjfVC7kS8Pj9pCrKSc5txArRyaYGe088shv/FGWH+0Rjx/xPgtsWfsUtS27FkP697E4DDhgrgoc0Q==",
+      "name": "which-module",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "4fbf12fbe1ebf9360acf140231a7ee2156298058b8166f53df1302109f1028ea",
+      "tarball": "https://registry.npmjs.org/which-module/-/which-module-2.0.0.tgz",
+      "version": "2.0.0"
+    },
+    "wrap-ansi@6.2.0": {
+      "edges": [
+        "ansi-styles@4.3.0",
+        "string-width@4.2.3",
+        "strip-ansi@6.0.1"
+      ],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-r6lPcBGxZXlIcymEu7InxDMhdW0KDxpLgoFLcguasxCaJ/SOIZwINatK9KY/tf+ZrlywOKU0UDj3ATXUBfxJXA==",
+      "name": "wrap-ansi",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "d46fc412f04d873700a557bc9686d42c0d6c7979e1825cefebf4279ca9d678f8",
+      "tarball": "https://registry.npmjs.org/wrap-ansi/-/wrap-ansi-6.2.0.tgz",
+      "version": "6.2.0"
+    },
+    "ws@8.18.0": {
+      "edges": [],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-8VbfWfHLbbwu3+N6OKsOMpBdT4kXPDDB9cJk2bJ6mh9ucxdlnNvH1e+roYkKmN9Nxw2yjz7VzeO9oOz2zJ04Pw==",
+      "name": "ws",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "a08221f2851472c944ca0178d89a9888c7f43fbd9998afc8a7ec6fe417c4ca20",
+      "tarball": "https://registry.npmjs.org/ws/-/ws-8.18.0.tgz",
+      "version": "8.18.0"
+    },
+    "y18n@4.0.3": {
+      "edges": [],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-JKhqTOwSrqNA1NY5lSztJ1GrBiUodLMmIZuLiDaMRJ+itFd+ABVE8XBjOvIWL+rSqNDC74LCSFmlb/U4UZ4hJQ==",
+      "name": "y18n",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "bc4970449801429ba77228a26f03e05ba7e9a5e98111edb44d6a0fc7b6660ecf",
+      "tarball": "https://registry.npmjs.org/y18n/-/y18n-4.0.3.tgz",
+      "version": "4.0.3"
+    },
+    "yargs-parser@18.1.3": {
+      "edges": [
+        "camelcase@5.3.1",
+        "decamelize@1.2.0"
+      ],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-o50j0JeToy/4K6OZcaQmW6lyXXKhq7csREXcDwk2omFPJEwUNOVtJKvmDr9EI1fAJZUyZcRF7kxGBWmRXudrCQ==",
+      "name": "yargs-parser",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "0c9135ee2330fd9cdc19fed11b8d9a7b292f5dd8ddf40c13b051340693ebbe58",
+      "tarball": "https://registry.npmjs.org/yargs-parser/-/yargs-parser-18.1.3.tgz",
+      "version": "18.1.3"
+    },
+    "yargs@15.4.1": {
+      "edges": [
+        "cliui@6.0.0",
+        "decamelize@1.2.0",
+        "find-up@4.1.0",
+        "get-caller-file@2.0.5",
+        "require-directory@2.1.1",
+        "require-main-filename@2.0.0",
+        "set-blocking@2.0.0",
+        "string-width@4.2.3",
+        "which-module@2.0.0",
+        "y18n@4.0.3",
+        "yargs-parser@18.1.3"
+      ],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-aePbxDmcYW++PaqBsJ+HYUFwCdv4LVvdnhBy78E57PIor8/OVvhMrADFFEDh8DHDFRv/O9i3lPhsENjO7QX0+A==",
+      "name": "yargs",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "41abfec6a74cfb4fa330af2a33b867dfa06a9b2b439bb01244c4f47c585de535",
+      "tarball": "https://registry.npmjs.org/yargs/-/yargs-15.4.1.tgz",
+      "version": "15.4.1"
+    },
+    "zod@4.6.6": {
+      "edges": [],
+      "evidence": "S release bytes verified previously",
+      "integrity": "sha512-4UmzQUF5fxvfcYHlbjBmejU+w+hbDnWFx4aS8kBx7nPBHcO2SqPbpAG8snbdg+Xse4pRefR98hgjFgIMCI/UhA==",
+      "name": "zod",
+      "origin": "https://registry.npmjs.org/",
+      "previous_release_sha256": "312553620ac82cbb25d505100fbb41c1e219b3cd6979cf93c3a1b4dd5b79e039",
+      "tarball": "https://registry.npmjs.org/zod/-/zod-4.6.6.tgz",
+      "version": "4.6.6"
+    }
+  },
+  "official_range": "^3.21.4",
+  "old_groups": {
+    "A_existing_import_closure": {
+      "all_records": [
+        "@supabase/auth-js@2.118.0",
+        "@supabase/functions-js@2.118.0",
+        "@supabase/phoenix@0.4.5",
+        "@supabase/postgrest-js@2.118.0",
+        "@supabase/realtime-js@2.118.0",
+        "@supabase/storage-js@2.118.0",
+        "@supabase/supabase-js@2.118.0",
+        "@ton/core@0.63.1_@ton+crypto@3.3.0",
+        "@ton/crypto-primitives@2.1.0",
+        "@ton/crypto@3.3.0",
+        "@ton/ton@16.3.0_@ton+core@0.63.1_@ton+crypto@3.3.0",
+        "agent-base@6.0.2",
+        "asynckit@0.4.0",
+        "axios@1.22.0",
+        "call-bind-apply-helpers@1.0.2",
+        "combined-stream@1.0.8",
+        "dataloader@2.2.3",
+        "debug@4.4.3",
+        "delayed-stream@1.0.0",
+        "dunder-proto@1.0.1",
+        "es-define-property@1.0.1",
+        "es-errors@1.3.0",
+        "es-object-atoms@1.1.2",
+        "es-set-tostringtag@2.1.0",
+        "follow-redirects@1.16.3",
+        "form-data@4.0.7",
+        "function-bind@1.1.2",
+        "get-intrinsic@1.3.0",
+        "get-proto@1.0.1",
+        "gopd@1.2.0",
+        "has-symbols@1.1.0",
+        "has-tostringtag@1.0.2",
+        "hasown@2.0.4",
+        "https-proxy-agent@5.0.1",
+        "iceberg-js@0.8.1",
+        "jose@6.1.0",
+        "jssha@3.2.0",
+        "math-intrinsics@1.1.0",
+        "mime-db@1.52.0",
+        "mime-types@2.1.35",
+        "ms@2.1.3",
+        "tslib@2.8.1",
+        "tweetnacl@1.0.3",
+        "zod@4.6.6"
+      ],
+      "missing_pack": [
+        "@supabase/auth-js@2.118.0",
+        "@supabase/functions-js@2.118.0",
+        "@supabase/phoenix@0.4.5",
+        "@supabase/postgrest-js@2.118.0",
+        "@supabase/realtime-js@2.118.0",
+        "@supabase/storage-js@2.118.0",
+        "@supabase/supabase-js@2.118.0",
+        "@ton/core@0.63.1_@ton+crypto@3.3.0",
+        "@ton/crypto-primitives@2.1.0",
+        "agent-base@6.0.2",
+        "asynckit@0.4.0",
+        "axios@1.22.0",
+        "call-bind-apply-helpers@1.0.2",
+        "combined-stream@1.0.8",
+        "dataloader@2.2.3",
+        "debug@4.4.3",
+        "delayed-stream@1.0.0",
+        "dunder-proto@1.0.1",
+        "es-define-property@1.0.1",
+        "es-errors@1.3.0",
+        "es-object-atoms@1.1.2",
+        "es-set-tostringtag@2.1.0",
+        "follow-redirects@1.16.3",
+        "form-data@4.0.7",
+        "function-bind@1.1.2",
+        "get-intrinsic@1.3.0",
+        "get-proto@1.0.1",
+        "gopd@1.2.0",
+        "has-symbols@1.1.0",
+        "has-tostringtag@1.0.2",
+        "hasown@2.0.4",
+        "https-proxy-agent@5.0.1",
+        "iceberg-js@0.8.1",
+        "jose@6.1.0",
+        "jssha@3.2.0",
+        "math-intrinsics@1.1.0",
+        "mime-db@1.52.0",
+        "mime-types@2.1.35",
+        "ms@2.1.3",
+        "tslib@2.8.1",
+        "tweetnacl@1.0.3"
+      ]
+    },
+    "B_added_openai_type_workspace": {
+      "all_records": [
+        "@types/node-fetch@2.6.13",
+        "@types/node@18.19.130",
+        "abort-controller@3.0.0",
+        "agentkeepalive@4.6.0",
+        "event-target-shim@5.0.1",
+        "form-data-encoder@1.7.2",
+        "formdata-node@4.4.1",
+        "humanize-ms@1.2.1",
+        "node-domexception@1.0.0",
+        "node-fetch@2.7.0",
+        "openai@4.104.0",
+        "tr46@0.0.3",
+        "undici-types@5.26.5",
+        "web-streams-polyfill@4.0.0-beta.3",
+        "webidl-conversions@3.0.1",
+        "whatwg-url@5.0.0"
+      ],
+      "missing_pack": [
+        "@types/node-fetch@2.6.13",
+        "@types/node@18.19.130",
+        "abort-controller@3.0.0",
+        "agentkeepalive@4.6.0",
+        "event-target-shim@5.0.1",
+        "form-data-encoder@1.7.2",
+        "formdata-node@4.4.1",
+        "humanize-ms@1.2.1",
+        "node-domexception@1.0.0",
+        "node-fetch@2.7.0",
+        "openai@4.104.0",
+        "undici-types@5.26.5",
+        "web-streams-polyfill@4.0.0-beta.3"
+      ]
+    },
+    "C_tonconnect_only": {
+      "all_records": [
+        "@tonconnect/isomorphic-eventsource@0.0.2",
+        "@tonconnect/isomorphic-fetch@0.0.3",
+        "@tonconnect/protocol@3.0.0",
+        "@tonconnect/sdk@5.1.2",
+        "eventsource@2.0.2",
+        "tweetnacl-util@0.15.1"
+      ],
+      "missing_pack": [
+        "@tonconnect/isomorphic-eventsource@0.0.2",
+        "@tonconnect/isomorphic-fetch@0.0.3",
+        "@tonconnect/protocol@3.0.0",
+        "@tonconnect/sdk@5.1.2",
+        "eventsource@2.0.2",
+        "tweetnacl-util@0.15.1"
+      ]
+    }
+  },
+  "original_proposal_sha256": "d8c22d476819e31b7b6045a07b0c4c771f35cb1eb56daaa76022e369caf253b3",
+  "purpose": "ONE_TRIAL_ONLY_NOT_ADOPTION",
+  "retained_type": "@types/node@18.19.130"
+}

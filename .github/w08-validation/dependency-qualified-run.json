@@ -1,16 +1,46 @@
 {
-  "batch": "W08-159-R4-STAGE-A-20261230-06",
+  "batch": "W08-159-R4-STAGE-A-20261230-07",
   "candidate_tree": "862ade0f6c02b8b8a9db5b83a80f5229396d084c",
   "files": {
+    ".github/w08-validation/edge-07-deno.json": {
+      "bytes": 280,
+      "git_blob": "18cd35f633bc744473c32c1038cf93de50fa4362",
+      "sha256": "6c0af6bccd1c40a72ccf6b28a6d5a5536e8e832f21e877632e2124dceef1dbb2"
+    },
+    ".github/w08-validation/edge-07-fixtures.mjs": {
+      "bytes": 10743,
+      "git_blob": "22cb123108b39350629be9c7dffc3d14f571f55d",
+      "sha256": "7a96b0fba0a494c44a51ea28b5cf14af28409193e5877ddefc41a4ca00f5c04b"
+    },
+    ".github/w08-validation/edge-07-package.json": {
+      "bytes": 135,
+      "git_blob": "5bf0a6205ad7ff53daa7d87b16a276f4eb8f89bb",
+      "sha256": "60a5fc5d873aab29f7050777dac2429bcf455e763534e5992e684377ab597f3f"
+    },
+    ".github/w08-validation/edge-07-policy.json": {
+      "bytes": 62599,
+      "git_blob": "506330b818867ada9e01580ee81797e9b01f3fd1",
+      "sha256": "ff814e92e9fc9586ec026fb86fbd0ed74fd9f5e00a38c7088e988971d8a249e9"
+    },
+    ".github/w08-validation/edge-07-trial.lock.json": {
+      "bytes": 21644,
+      "git_blob": "a151b0f617f871c3c776d54ca1410fc049ac2d41",
+      "sha256": "84c276a6bf4a21d788341255191458f8a32f1c74fbebcf1d46221224197fe5fe"
+    },
     ".github/w08-validation/edge-graph-qualification.UNVERIFIED.REVIEW-ONLY.lock.json": {
       "bytes": 14785,
       "git_blob": "a168c2d58a9f43b2f86997875ed51a8ad28643c9",
       "sha256": "d8c22d476819e31b7b6045a07b0c4c771f35cb1eb56daaa76022e369caf253b3"
     },
+    ".github/w08-validation/edge_07_runtime.py": {
+      "bytes": 12506,
+      "git_blob": "78cd3e1168cdeb4cf9ac3df7c259f912f49cb79d",
+      "sha256": "345143bc7baaa577b766efaddf9990b6840803a6b17484c9851effeda4aad21e"
+    },
     ".github/w08-validation/source-binding.json": {
-      "bytes": 14178,
-      "git_blob": "6048847b1d7d9ae035958c356b17fdb400c2134a",
-      "sha256": "76913a136e09c04d23aa8aec538851c2db3d11898cb4b27d832b64dd36073ef0"
+      "bytes": 15839,
+      "git_blob": "ac12762338be3caa35a91246342b8f64137201bc",
+      "sha256": "a76f54b9264b8cd87a2957f6f4b5dff045a4ed3eb1b5d95f4be7e2f7c8f51709"
     },
     ".github/w08-validation/source/Freegment-W08-159-R4-Source-Only-REVIEW-ONLY-20261230.zip": {
       "bytes": 292307,
@@ -18,16 +48,16 @@
       "sha256": "45af68cff0be67428be3c9238f1e67f0877b688b94a012782867570b50499699"
     },
     ".github/w08-validation/verify_frozen_pack.py": {
-      "bytes": 30162,
-      "git_blob": "5f621babc526f8f26c5bafa854b34a42710de2f3",
-      "sha256": "626624ddd4e90a92f622d32350206eca2947ab63359fca3e01895a9c10f94bdc"
+      "bytes": 43657,
+      "git_blob": "15e6b7ff41c7dd85161bee18d533a68651796c40",
+      "sha256": "3c3b121693f7bd5bd098c3e3440730e60c6d20b21601aeecac6bac9551182f8d"
     },
     ".github/workflows/w08-source-dependency-qualification.yml": {
-      "bytes": 17956,
-      "git_blob": "90827e8a69817256d591495bcaa4199f47188485",
-      "sha256": "4318151b55d5966533e7c8d7dba5f2c5edfcbb40a5052fc2b370422e3ad143f1"
+      "bytes": 28034,
+      "git_blob": "92ed89b7d722770ae4e8b642f64c8e82ba2c6e65",
+      "sha256": "9550fc5e3090a886a1eb6f6e22d13fc79dd48613559b0a7c9aca06327a84100f"
     }
   },
-  "operation": "single-stage-a-source-qualification",
-  "parent": "b63817dd1bfb5388f981f6c7e6733ac58fc1bf05"
+  "operation": "single-stage-a-edge-compatibility-trial-07",
+  "parent": "c621e7b2d6a550898f7688ee4b4478d0f17c7e2b"
 }

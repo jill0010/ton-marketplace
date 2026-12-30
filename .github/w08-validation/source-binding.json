@@ -1,211 +1,215 @@
 {
-  "repository": "jill0010/ton-marketplace",
+  "actual_joint_validation": "HOLD",
   "branch": "work/w08-release-verify-408319be",
-  "parent": "b63817dd1bfb5388f981f6c7e6733ac58fc1bf05",
-  "parent_tree": "e100a45200be2fe0d231bf4f11812d29aea22878",
   "candidate_tree": "862ade0f6c02b8b8a9db5b83a80f5229396d084c",
-  "source_manifest_sha256": "a78579a5f2bb3f41bd11c2890bd36b375d9a441c2a9af744a9b057493f5a3ca8",
-  "pack_sha256": "45af68cff0be67428be3c9238f1e67f0877b688b94a012782867570b50499699",
-  "pack_name": "Freegment-W08-159-R4-Source-Only-REVIEW-ONLY-20261230.zip",
-  "pack_size": 292307,
+  "edge_entrypoint_count": 61,
   "entries": {
     "126-tree.tsv": {
-      "size": 229650,
-      "sha256": "101eb64f9961123b8ce5de41993e611c79c5d9852e9e83a7c080c49744533432"
+      "sha256": "101eb64f9961123b8ce5de41993e611c79c5d9852e9e83a7c080c49744533432",
+      "size": 229650
     },
     "README-REVIEW-ONLY.md": {
-      "size": 431,
-      "sha256": "c11eec98b0a0b1ff5ec326aad16deb6cd2e01568aa8bf7783892d222794dcf97"
+      "sha256": "c11eec98b0a0b1ff5ec326aad16deb6cd2e01568aa8bf7783892d222794dcf97",
+      "size": 431
     },
     "SHA256SUMS": {
-      "size": 1920,
-      "sha256": "f356b91ae1061b9b27b7cba6a8c2142067e991350a55ad83c8b76e7e7edb19c1"
+      "sha256": "f356b91ae1061b9b27b7cba6a8c2142067e991350a55ad83c8b76e7e7edb19c1",
+      "size": 1920
     },
     "final-tree.tsv": {
-      "size": 231888,
-      "sha256": "a78579a5f2bb3f41bd11c2890bd36b375d9a441c2a9af744a9b057493f5a3ca8"
+      "sha256": "a78579a5f2bb3f41bd11c2890bd36b375d9a441c2a9af744a9b057493f5a3ca8",
+      "size": 231888
     },
     "materialize-review-only.py": {
-      "size": 3294,
-      "sha256": "23910c8bf2835ef3204f279f300d6ef96d4ebecd7d53defc55af5db415122cfb"
+      "sha256": "23910c8bf2835ef3204f279f300d6ef96d4ebecd7d53defc55af5db415122cfb",
+      "size": 3294
     },
     "patches/01-Freegment-W08-R5-Contract-Retained-130-INTERMEDIATE-ONLY-20261228.patch": {
-      "size": 7196,
-      "sha256": "5e840a71dcd886b17264bc0d1a43d95b138ee11989b71cb7c9cca6d6c65c107f"
+      "sha256": "5e840a71dcd886b17264bc0d1a43d95b138ee11989b71cb7c9cca6d6c65c107f",
+      "size": 7196
     },
     "patches/02-Freegment-W08-A-Legacy-Quote-REVIEW-ONLY-20261229.patch": {
-      "size": 17885,
-      "sha256": "841b1c8f95a6da45196fc53bf8bd0f67177bc9ae13027250d5ca60a8f6e26288"
+      "sha256": "841b1c8f95a6da45196fc53bf8bd0f67177bc9ae13027250d5ca60a8f6e26288",
+      "size": 17885
     },
     "patches/03-Freegment-W08-A-Catalog-Quote-REVIEW-ONLY-20261229.patch": {
-      "size": 51054,
-      "sha256": "74c004f26e51bed097c9e044a8e9357c29072ae79cb78ba5c5cc15c2a6eb8f17"
+      "sha256": "74c004f26e51bed097c9e044a8e9357c29072ae79cb78ba5c5cc15c2a6eb8f17",
+      "size": 51054
     },
     "patches/04-Freegment-W08-A-Bounded-Catalog-REVIEW-ONLY-20261229.patch": {
-      "size": 33652,
-      "sha256": "a396d2b01acc3178400a3038045a0468d9583a97252b44c8330d0946b3a6df51"
+      "sha256": "a396d2b01acc3178400a3038045a0468d9583a97252b44c8330d0946b3a6df51",
+      "size": 33652
     },
     "patches/05-Freegment-W08-A-Catalog-Source-Connection-REVIEW-ONLY-20261229.patch": {
-      "size": 59860,
-      "sha256": "2c22542871110187d455c71f125bb2dcadaf87407f4c13bfef42ac05ea8ec4ea"
+      "sha256": "2c22542871110187d455c71f125bb2dcadaf87407f4c13bfef42ac05ea8ec4ea",
+      "size": 59860
     },
     "patches/06-Freegment-W08-A-Trusted-Catalog-REVIEW-ONLY-20261229.patch": {
-      "size": 52186,
-      "sha256": "b0310765659a5a2e5dd045832ef663161574057541f8f7b119e52198286f1d44"
+      "sha256": "b0310765659a5a2e5dd045832ef663161574057541f8f7b119e52198286f1d44",
+      "size": 52186
     },
     "patches/07-Freegment-W08-A-Global-Gram-Rate-REVIEW-ONLY-20261229.patch": {
-      "size": 48895,
-      "sha256": "c614cdb13bb211d47ad2d79b43729188fbaa20d9b6f70e3402c21f7f91a7c340"
+      "sha256": "c614cdb13bb211d47ad2d79b43729188fbaa20d9b6f70e3402c21f7f91a7c340",
+      "size": 48895
     },
     "patches/08-Freegment-W08-A-S01-S07-REVIEW-ONLY-20261229.patch": {
-      "size": 55795,
-      "sha256": "fa3f2562f4b175420518a64eeeb7e984fb9960858d37e2f088061689539f178c"
+      "sha256": "fa3f2562f4b175420518a64eeeb7e984fb9960858d37e2f088061689539f178c",
+      "size": 55795
     },
     "patches/09-Freegment-W08-A-S-R2-Fixes-REVIEW-ONLY-20261229.patch": {
-      "size": 45404,
-      "sha256": "de27b6ac4841f8fa38349e64fa49a23a5efca0cf4943c5f0203af73e685e778a"
+      "sha256": "de27b6ac4841f8fa38349e64fa49a23a5efca0cf4943c5f0203af73e685e778a",
+      "size": 45404
     },
     "patches/10-Freegment-W08-A-R3-Fixes-REVIEW-ONLY-20261230.patch": {
-      "size": 43566,
-      "sha256": "27e206e95d5cabe25d6cb550825a5efc40f8a85942c7a13737d849579f20eda3"
+      "sha256": "27e206e95d5cabe25d6cb550825a5efc40f8a85942c7a13737d849579f20eda3",
+      "size": 43566
     },
     "patches/11-Freegment-W08-A-R4-Expiry-Fix-REVIEW-ONLY-20261230.patch": {
-      "size": 17784,
-      "sha256": "c5b8a5cbcb36b047fdc4ff1368e77d76ae284f1587ffb49b77eb40ff600aafef"
+      "sha256": "c5b8a5cbcb36b047fdc4ff1368e77d76ae284f1587ffb49b77eb40ff600aafef",
+      "size": 17784
     },
     "reconstruction.json": {
-      "size": 3695,
-      "sha256": "4852de5692a406113c82a1c4c29f99d7e39a9e74f0b861bf6aa5b7b9ef245885"
-    }
-  },
-  "reconstruction": {
-    "repository": "jill0010/ton-marketplace",
-    "candidate_commit": "7c3d4cf8e6bf302850b74924cbd55a72e17f544f",
-    "candidate_tree": "39c8f6ef47375c7923d59775a883031cd20b279b",
-    "production_commit": "4d9f496f15821e6bc50c2400d597eaa4d43db569",
-    "production_tree": "33cc27ad86f91f01fdaf1c6b7ea0c4ac61725171",
-    "base_tree": "408319be830877803fb52dab6af5b70f5fed74ef",
-    "base_records": 2102,
-    "final_tree": "862ade0f6c02b8b8a9db5b83a80f5229396d084c",
-    "final_records": 2127,
-    "delta": {
-      "M": 75,
-      "A": 84,
-      "D": 0
-    },
-    "patches": [
-      {
-        "file": "patches/01-Freegment-W08-R5-Contract-Retained-130-INTERMEDIATE-ONLY-20261228.patch",
-        "sha256": "5e840a71dcd886b17264bc0d1a43d95b138ee11989b71cb7c9cca6d6c65c107f",
-        "expected_tree": "c362981e354e2b3de7d2dc5d7628f3536d93794b"
-      },
-      {
-        "file": "patches/02-Freegment-W08-A-Legacy-Quote-REVIEW-ONLY-20261229.patch",
-        "sha256": "841b1c8f95a6da45196fc53bf8bd0f67177bc9ae13027250d5ca60a8f6e26288",
-        "expected_tree": "56b7bde97c471cb9524713df26ced0b0cbf97e32"
-      },
-      {
-        "file": "patches/03-Freegment-W08-A-Catalog-Quote-REVIEW-ONLY-20261229.patch",
-        "sha256": "74c004f26e51bed097c9e044a8e9357c29072ae79cb78ba5c5cc15c2a6eb8f17",
-        "expected_tree": "fa5799b1d4be12e239af273c9203925dcf2eb027"
-      },
-      {
-        "file": "patches/04-Freegment-W08-A-Bounded-Catalog-REVIEW-ONLY-20261229.patch",
-        "sha256": "a396d2b01acc3178400a3038045a0468d9583a97252b44c8330d0946b3a6df51",
-        "expected_tree": "c1107c4d8eaa564be2e957d558c61af12d4d1768"
-      },
-      {
-        "file": "patches/05-Freegment-W08-A-Catalog-Source-Connection-REVIEW-ONLY-20261229.patch",
-        "sha256": "2c22542871110187d455c71f125bb2dcadaf87407f4c13bfef42ac05ea8ec4ea",
-        "expected_tree": "d04b0185400d09cdc70972ff6fc88915a11d5dc0"
-      },
-      {
-        "file": "patches/06-Freegment-W08-A-Trusted-Catalog-REVIEW-ONLY-20261229.patch",
-        "sha256": "b0310765659a5a2e5dd045832ef663161574057541f8f7b119e52198286f1d44",
-        "expected_tree": "5969d124fefe69329ab7ae0d64a697679bb77e79"
-      },
-      {
-        "file": "patches/07-Freegment-W08-A-Global-Gram-Rate-REVIEW-ONLY-20261229.patch",
-        "sha256": "c614cdb13bb211d47ad2d79b43729188fbaa20d9b6f70e3402c21f7f91a7c340",
-        "expected_tree": "0b86ee4ce263e770e2d71934b2f2eab90a422349"
-      },
-      {
-        "file": "patches/08-Freegment-W08-A-S01-S07-REVIEW-ONLY-20261229.patch",
-        "sha256": "fa3f2562f4b175420518a64eeeb7e984fb9960858d37e2f088061689539f178c",
-        "expected_tree": "72986dae760edef88ff53132284db7a2e70bae43"
-      },
-      {
-        "file": "patches/09-Freegment-W08-A-S-R2-Fixes-REVIEW-ONLY-20261229.patch",
-        "sha256": "de27b6ac4841f8fa38349e64fa49a23a5efca0cf4943c5f0203af73e685e778a",
-        "expected_tree": "cd41c1af04b8dd09a0c086bdfb23092e983cae47"
-      },
-      {
-        "file": "patches/10-Freegment-W08-A-R3-Fixes-REVIEW-ONLY-20261230.patch",
-        "sha256": "27e206e95d5cabe25d6cb550825a5efc40f8a85942c7a13737d849579f20eda3",
-        "expected_tree": "3ee853e0a6ffde577b6b0fe494e91f6c56f2b371"
-      },
-      {
-        "file": "patches/11-Freegment-W08-A-R4-Expiry-Fix-REVIEW-ONLY-20261230.patch",
-        "sha256": "c5b8a5cbcb36b047fdc4ff1368e77d76ae284f1587ffb49b77eb40ff600aafef",
-        "expected_tree": "862ade0f6c02b8b8a9db5b83a80f5229396d084c"
-      }
-    ],
-    "proof": "Historical base: 2102 mode/blob/path triples matched two pinned remote snapshots in S review. Ten prior frozen patches preserved; 11th incremental patch verified by A copied Git index and 3-file byte reverse/forward. Partial materialization only (81 local files). Full materialization / checkout / runtime NOT_RUN. Source-only bundle REVIEW_ONLY, no transport or execution approval."
-  },
-  "lock_identity": {
-    "package.json": {
-      "sha256": "092f22dd23ca65bd168467e595cc3734c58f36d1c18e6f7e239d748474a06148",
-      "blob": "5bc1d01c058ebb54211a0f2f8bd84f63e113c789"
-    },
-    "package-lock.json": {
-      "sha256": "7345aaa66524fdc941e431f9af472bad478175129a52ad2fb82cdde253096997",
-      "blob": "0d37e33ad2a926fa9bd908fcc31e541d902d7857"
-    },
-    "deno.lock": {
-      "sha256": "f8290962a041b188d869187ce9cc772bca55bda6ce02d0a7cab92b6c0bb329a0",
-      "blob": "bb3e221261590350ecd80e6550476dd66943ffbe"
-    },
-    "supabase/functions/deno.lock": {
-      "sha256": "fda47526a676d50551e9a66b76b769ffcea11bca92aaecb35f6cae1c40694083",
-      "blob": "599f1a104e66e886531d5051df7b098b1c792884"
-    },
-    "supabase/functions/deno.json": {
-      "sha256": "1c4b3eee753cac4872754c777a9ea20df5836d5780f8d10816c55f5bcaa73523",
-      "blob": "3204233997f28be609c8c643c65b61ce53234879"
+      "sha256": "4852de5692a406113c82a1c4c29f99d7e39a9e74f0b861bf6aa5b7b9ef245885",
+      "size": 3695
     }
   },
   "four_public_source_reads": {
     "scripts/offchain-p34-release-block.test.mjs": {
-      "sha256": "f6ce71b0c63bb958e03d88f67c06e728c7b22b5ec8bb9f8e4c7c55cce4a2b8e9",
-      "blob": "0dc63c37a3488f25e07b0be97f3a65d1ef720283"
+      "blob": "0dc63c37a3488f25e07b0be97f3a65d1ef720283",
+      "sha256": "f6ce71b0c63bb958e03d88f67c06e728c7b22b5ec8bb9f8e4c7c55cce4a2b8e9"
     },
     "supabase/functions/deno.json": {
-      "sha256": "1c4b3eee753cac4872754c777a9ea20df5836d5780f8d10816c55f5bcaa73523",
-      "blob": "3204233997f28be609c8c643c65b61ce53234879"
+      "blob": "3204233997f28be609c8c643c65b61ce53234879",
+      "sha256": "1c4b3eee753cac4872754c777a9ea20df5836d5780f8d10816c55f5bcaa73523"
     },
     "supabase/operations/v4-admin-controls.sql": {
-      "sha256": "718678d32d1080437123baaa339dab7a52bae279793f7a619198d5f43c58ac6f",
-      "blob": "0b16567e66b751afe835fc7377185638ba0c5085"
+      "blob": "0b16567e66b751afe835fc7377185638ba0c5085",
+      "sha256": "718678d32d1080437123baaa339dab7a52bae279793f7a619198d5f43c58ac6f"
     },
     "supabase/operations/v4-production-database.fixture.sql": {
-      "sha256": "2ffb57b7ad5dcd259d6cc3d611ad4ce3b08b4e12f0a661e5a8eaeb13a394fa0f",
-      "blob": "c42546e2bcfaf99f9519199ef0ab85ed4af4e32d"
+      "blob": "c42546e2bcfaf99f9519199ef0ab85ed4af4e32d",
+      "sha256": "2ffb57b7ad5dcd259d6cc3d611ad4ce3b08b4e12f0a661e5a8eaeb13a394fa0f"
     }
   },
-  "edge_entrypoint_count": 61,
+  "lock_identity": {
+    "deno.lock": {
+      "blob": "bb3e221261590350ecd80e6550476dd66943ffbe",
+      "sha256": "f8290962a041b188d869187ce9cc772bca55bda6ce02d0a7cab92b6c0bb329a0"
+    },
+    "package-lock.json": {
+      "blob": "0d37e33ad2a926fa9bd908fcc31e541d902d7857",
+      "sha256": "7345aaa66524fdc941e431f9af472bad478175129a52ad2fb82cdde253096997"
+    },
+    "package.json": {
+      "blob": "5bc1d01c058ebb54211a0f2f8bd84f63e113c789",
+      "sha256": "092f22dd23ca65bd168467e595cc3734c58f36d1c18e6f7e239d748474a06148"
+    },
+    "supabase/functions/deno.json": {
+      "blob": "3204233997f28be609c8c643c65b61ce53234879",
+      "sha256": "1c4b3eee753cac4872754c777a9ea20df5836d5780f8d10816c55f5bcaa73523"
+    },
+    "supabase/functions/deno.lock": {
+      "blob": "599f1a104e66e886531d5051df7b098b1c792884",
+      "sha256": "fda47526a676d50551e9a66b76b769ffcea11bca92aaecb35f6cae1c40694083"
+    }
+  },
   "owner_accepted_gate_run": 52615020693,
   "owner_accepted_wait_seconds": 1328,
-  "source_upload": "NOT_AUTHORIZED",
-  "actual_joint_validation": "HOLD",
-  "security_review": "REVIEW_REQUIRED",
-  "remote_refs_actual_read": {
-    "work/w08-release-verify-408319be": "b63817dd1bfb5388f981f6c7e6733ac58fc1bf05",
-    "feature/v4-consolidated": "7c3d4cf8e6bf302850b74924cbd55a72e17f544f",
-    "feature/v4-unified": "4d9f496f15821e6bc50c2400d597eaa4d43db569"
+  "pack_name": "Freegment-W08-159-R4-Source-Only-REVIEW-ONLY-20261230.zip",
+  "pack_sha256": "45af68cff0be67428be3c9238f1e67f0877b688b94a012782867570b50499699",
+  "pack_size": 292307,
+  "parent": "c621e7b2d6a550898f7688ee4b4478d0f17c7e2b",
+  "parent_tree": "e15a6de2b6b1e475d3213d81f5757d4d201eab50",
+  "reconstruction": {
+    "base_records": 2102,
+    "base_tree": "408319be830877803fb52dab6af5b70f5fed74ef",
+    "candidate_commit": "7c3d4cf8e6bf302850b74924cbd55a72e17f544f",
+    "candidate_tree": "39c8f6ef47375c7923d59775a883031cd20b279b",
+    "delta": {
+      "A": 84,
+      "D": 0,
+      "M": 75
+    },
+    "final_records": 2127,
+    "final_tree": "862ade0f6c02b8b8a9db5b83a80f5229396d084c",
+    "patches": [
+      {
+        "expected_tree": "c362981e354e2b3de7d2dc5d7628f3536d93794b",
+        "file": "patches/01-Freegment-W08-R5-Contract-Retained-130-INTERMEDIATE-ONLY-20261228.patch",
+        "sha256": "5e840a71dcd886b17264bc0d1a43d95b138ee11989b71cb7c9cca6d6c65c107f"
+      },
+      {
+        "expected_tree": "56b7bde97c471cb9524713df26ced0b0cbf97e32",
+        "file": "patches/02-Freegment-W08-A-Legacy-Quote-REVIEW-ONLY-20261229.patch",
+        "sha256": "841b1c8f95a6da45196fc53bf8bd0f67177bc9ae13027250d5ca60a8f6e26288"
+      },
+      {
+        "expected_tree": "fa5799b1d4be12e239af273c9203925dcf2eb027",
+        "file": "patches/03-Freegment-W08-A-Catalog-Quote-REVIEW-ONLY-20261229.patch",
+        "sha256": "74c004f26e51bed097c9e044a8e9357c29072ae79cb78ba5c5cc15c2a6eb8f17"
+      },
+      {
+        "expected_tree": "c1107c4d8eaa564be2e957d558c61af12d4d1768",
+        "file": "patches/04-Freegment-W08-A-Bounded-Catalog-REVIEW-ONLY-20261229.patch",
+        "sha256": "a396d2b01acc3178400a3038045a0468d9583a97252b44c8330d0946b3a6df51"
+      },
+      {
+        "expected_tree": "d04b0185400d09cdc70972ff6fc88915a11d5dc0",
+        "file": "patches/05-Freegment-W08-A-Catalog-Source-Connection-REVIEW-ONLY-20261229.patch",
+        "sha256": "2c22542871110187d455c71f125bb2dcadaf87407f4c13bfef42ac05ea8ec4ea"
+      },
+      {
+        "expected_tree": "5969d124fefe69329ab7ae0d64a697679bb77e79",
+        "file": "patches/06-Freegment-W08-A-Trusted-Catalog-REVIEW-ONLY-20261229.patch",
+        "sha256": "b0310765659a5a2e5dd045832ef663161574057541f8f7b119e52198286f1d44"
+      },
+      {
+        "expected_tree": "0b86ee4ce263e770e2d71934b2f2eab90a422349",
+        "file": "patches/07-Freegment-W08-A-Global-Gram-Rate-REVIEW-ONLY-20261229.patch",
+        "sha256": "c614cdb13bb211d47ad2d79b43729188fbaa20d9b6f70e3402c21f7f91a7c340"
+      },
+      {
+        "expected_tree": "72986dae760edef88ff53132284db7a2e70bae43",
+        "file": "patches/08-Freegment-W08-A-S01-S07-REVIEW-ONLY-20261229.patch",
+        "sha256": "fa3f2562f4b175420518a64eeeb7e984fb9960858d37e2f088061689539f178c"
+      },
+      {
+        "expected_tree": "cd41c1af04b8dd09a0c086bdfb23092e983cae47",
+        "file": "patches/09-Freegment-W08-A-S-R2-Fixes-REVIEW-ONLY-20261229.patch",
+        "sha256": "de27b6ac4841f8fa38349e64fa49a23a5efca0cf4943c5f0203af73e685e778a"
+      },
+      {
+        "expected_tree": "3ee853e0a6ffde577b6b0fe494e91f6c56f2b371",
+        "file": "patches/10-Freegment-W08-A-R3-Fixes-REVIEW-ONLY-20261230.patch",
+        "sha256": "27e206e95d5cabe25d6cb550825a5efc40f8a85942c7a13737d849579f20eda3"
+      },
+      {
+        "expected_tree": "862ade0f6c02b8b8a9db5b83a80f5229396d084c",
+        "file": "patches/11-Freegment-W08-A-R4-Expiry-Fix-REVIEW-ONLY-20261230.patch",
+        "sha256": "c5b8a5cbcb36b047fdc4ff1368e77d76ae284f1587ffb49b77eb40ff600aafef"
+      }
+    ],
+    "production_commit": "4d9f496f15821e6bc50c2400d597eaa4d43db569",
+    "production_tree": "33cc27ad86f91f01fdaf1c6b7ea0c4ac61725171",
+    "proof": "Historical base: 2102 mode/blob/path triples matched two pinned remote snapshots in S review. Ten prior frozen patches preserved; 11th incremental patch verified by A copied Git index and 3-file byte reverse/forward. Partial materialization only (81 local files). Full materialization / checkout / runtime NOT_RUN. Source-only bundle REVIEW_ONLY, no transport or execution approval.",
+    "repository": "jill0010/ton-marketplace"
   },
+  "remote_refs_actual_read": {
+    "feature/v4-consolidated": "7c3d4cf8e6bf302850b74924cbd55a72e17f544f",
+    "feature/v4-unified": "4d9f496f15821e6bc50c2400d597eaa4d43db569",
+    "work/w08-release-verify-408319be": "c621e7b2d6a550898f7688ee4b4478d0f17c7e2b"
+  },
+  "repository": "jill0010/ton-marketplace",
+  "security_review": "REVIEW_REQUIRED",
+  "source_manifest_sha256": "a78579a5f2bb3f41bd11c2890bd36b375d9a441c2a9af744a9b057493f5a3ca8",
+  "source_upload": "NOT_AUTHORIZED",
   "stage_a": {
-    "batch": "W08-159-R4-STAGE-A-20261230-06",
-    "mode": "single public source qualification; no business execution",
+    "added_cost_usd_cap": 0,
+    "batch": "W08-159-R4-STAGE-A-20261230-07",
+    "business_credentials": 0,
+    "deno_official_zip_bytes": 43134427,
+    "deno_official_zip_sha256": "96d071a7efe3104f3aab665ea4cfd7be8268a9b0e1ecdb4648b0108da91dd909",
+    "deno_version": "2.9.9",
     "edge_entrypoints": [
       "supabase/functions/admin-complete-manual-product-delivery/index.ts",
       "supabase/functions/admin-confirm-usdt-payment/index.ts",
@@ -270,19 +274,50 @@
       "supabase/functions/verify-v4-premium-stablecoin-payment/index.ts"
     ],
     "edge_entrypoints_sha256": "3ba0414c71a0bddcd9ae477c30eb1c2bee7c07908020f7de6fba920075a11488",
-    "scratch_graph_sha256": "d8c22d476819e31b7b6045a07b0c4c771f35cb1eb56daaa76022e369caf253b3",
+    "internal_time_budget_seconds": 1620,
+    "mode": "single Edge compatibility trial only; no adoption, no business execution; Root historical PASS not rerun",
     "node_version": "22.23.4",
     "npm_version": "10.9.9",
-    "deno_version": "2.9.9",
-    "deno_official_zip_sha256": "96d071a7efe3104f3aab665ea4cfd7be8268a9b0e1ecdb4648b0108da91dd909",
-    "deno_official_zip_bytes": 43134427,
     "official_package_hosts": [
       "registry.npmjs.org",
       "jsr.io"
     ],
+    "original_06_graph_sha256": "d8c22d476819e31b7b6045a07b0c4c771f35cb1eb56daaa76022e369caf253b3",
     "runner": "ubuntu-24.04",
+    "scratch_graph_sha256": "84c276a6bf4a21d788341255191458f8a32f1c74fbebcf1d46221224197fe5fe",
     "timeout_minutes": 30,
-    "business_credentials": 0,
-    "added_cost_usd_cap": 0
+    "trial_graph_files": {
+      ".github/w08-validation/edge-07-deno.json": {
+        "bytes": 280,
+        "git_blob": "18cd35f633bc744473c32c1038cf93de50fa4362",
+        "sha256": "6c0af6bccd1c40a72ccf6b28a6d5a5536e8e832f21e877632e2124dceef1dbb2"
+      },
+      ".github/w08-validation/edge-07-fixtures.mjs": {
+        "bytes": 10743,
+        "git_blob": "22cb123108b39350629be9c7dffc3d14f571f55d",
+        "sha256": "7a96b0fba0a494c44a51ea28b5cf14af28409193e5877ddefc41a4ca00f5c04b"
+      },
+      ".github/w08-validation/edge-07-package.json": {
+        "bytes": 135,
+        "git_blob": "5bf0a6205ad7ff53daa7d87b16a276f4eb8f89bb",
+        "sha256": "60a5fc5d873aab29f7050777dac2429bcf455e763534e5992e684377ab597f3f"
+      },
+      ".github/w08-validation/edge-07-policy.json": {
+        "bytes": 62599,
+        "git_blob": "506330b818867ada9e01580ee81797e9b01f3fd1",
+        "sha256": "ff814e92e9fc9586ec026fb86fbd0ed74fd9f5e00a38c7088e988971d8a249e9"
+      },
+      ".github/w08-validation/edge-07-trial.lock.json": {
+        "bytes": 21644,
+        "git_blob": "a151b0f617f871c3c776d54ca1410fc049ac2d41",
+        "sha256": "84c276a6bf4a21d788341255191458f8a32f1c74fbebcf1d46221224197fe5fe"
+      },
+      ".github/w08-validation/edge_07_runtime.py": {
+        "bytes": 12506,
+        "git_blob": "78cd3e1168cdeb4cf9ac3df7c259f912f49cb79d",
+        "sha256": "345143bc7baaa577b766efaddf9990b6840803a6b17484c9851effeda4aad21e"
+      }
+    },
+    "trial_only": true
   }
 }
