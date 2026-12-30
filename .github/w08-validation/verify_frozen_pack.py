@@ -36,9 +36,9 @@ def verify(p, contract):
 
 # Exact one-use batch contract; no embedded self-referential Git hash.
 import os, re, subprocess, urllib.parse
-BATCH='W08-159-R4-STAGE-A-20261230-04'
-PARENT='a1a054837d416b847523df37c956e549b8f696d8'
-PARENT_TREE='46db1836c979981f8b82248c52e5915cef1a67d0'
+BATCH='W08-159-R4-STAGE-A-20261230-05'
+PARENT='44efa5b9ec8d5f9aadfcecb9ed8d311f7d6da578'
+PARENT_TREE='847ec97e0052f98f21c273334dadc919b533d8c0'
 BRANCH='refs/heads/work/w08-release-verify-408319be'
 MARKER='.github/w08-validation/dependency-qualified-run.json'
 BASE='.github/w08-validation/'
@@ -357,6 +357,38 @@ def sudo_listing_state(result, user, hosts):
         return 'QUERY_ERROR'
     return 'AUTHORIZED'
 
+def sudo_listing_reason(result, user, hosts, state):
+    """Fixed, redacted diagnostic only; never used for qualification."""
+    if state=='DENIED': return 'EXPLICIT_DENIAL'
+    if state=='AUTHORIZED': return 'RECOGNIZED_AUTHORIZATION'
+    if result.returncode not in (0,1): return 'UNEXPECTED_EXIT_CODE'
+    if len(result.stdout)+len(result.stderr)>32768: return 'OUTPUT_LIMIT_EXCEEDED'
+    try: out,err=result.stdout.decode('ascii'),result.stderr.decode('ascii')
+    except UnicodeDecodeError: return 'NON_ASCII_OUTPUT'
+    denied={f'User {user} is not allowed to run sudo on {h}.' for h in hosts}
+    headings={f'User {user} may run the following commands on {h}:' for h in hosts}
+    # Exact whole-stream denial is distinct from an embedded denial line.
+    if (not err and out.rstrip('\n') in denied) or (not out and err.rstrip('\n') in denied):
+        return 'DENIAL_EXIT_CODE_CONFLICT'
+    if out and err: return 'MIXED_OUTPUT'
+    lines=(out or err).splitlines()
+    denial_lines=[line.strip() for line in lines
+                  if re.fullmatch(r'User \S+ is not allowed to run sudo on \S+\.',line.strip())]
+    if denial_lines:
+        if len(lines)!=1: return 'MIXED_OUTPUT'
+        if denial_lines[0] not in denied: return 'IDENTITY_MISMATCH'
+        return 'NONCANONICAL_DENIAL'
+    if any(re.fullmatch(r'User \S+ may run the following commands on \S+:',line.strip())
+           and line.strip() not in headings for line in lines):
+        return 'IDENTITY_MISMATCH'
+    if result.returncode==0:
+        if err: return 'UNEXPECTED_STDERR'
+        count=sum(line in headings for line in lines)
+        if count==0: return 'AUTH_HEADER_MISSING'
+        if count>1: return 'AUTH_HEADER_DUPLICATE'
+        return 'AUTH_ENTRY_UNRECOGNIZED'
+    return 'UNKNOWN_FORMAT'
+
 def query_sudo_listing(user, hosts):
     # Privileged controller lists the target's policy, not target execution.
     # C locale and clean PATH distinguish a canonical refusal from a failure
@@ -368,12 +400,14 @@ def query_sudo_listing(user, hosts):
     try:
         result=subprocess.run(argv,env=env,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=12,check=False)
     except (OSError,subprocess.TimeoutExpired) as ex:
-        print(json.dumps({'stage':'uid_sudo_policy','subject':user,'state':'QUERY_ERROR','error':type(ex).__name__},sort_keys=True),flush=True)
+        print(json.dumps({'stage':'uid_sudo_policy','subject':user,'state':'QUERY_ERROR','error':type(ex).__name__,
+            'reason_code':'QUERY_TIMEOUT' if isinstance(ex,subprocess.TimeoutExpired) else 'QUERY_OS_ERROR'},sort_keys=True),flush=True)
         return 'QUERY_ERROR'
     state=sudo_listing_state(result,user,hosts)
     # Public receipt contains classification, exit status and byte identity,
     # not raw sudoers policy, host paths or potentially sensitive errors.
     print(json.dumps({'stage':'uid_sudo_policy','subject':user,'state':state,'exit_code':result.returncode,
+        'reason_code':sudo_listing_reason(result,user,hosts,state),
         'stdout_bytes':len(result.stdout),'stderr_bytes':len(result.stderr),
         'stdout_sha256':digest(result.stdout),'stderr_sha256':digest(result.stderr)},sort_keys=True),flush=True)
     return state
