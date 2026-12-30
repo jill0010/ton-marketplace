@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   qualify-frozen-source:
-    if: ${{ github.repository == 'jill0010/ton-marketplace' && github.event_name == 'push' && github.ref == 'refs/heads/work/w08-release-verify-408319be' && github.event.before == '51c0e45d9f45a45302a33270f730f805f8ddde44' && github.run_attempt == 1 }}
+    if: ${{ github.repository == 'jill0010/ton-marketplace' && github.event_name == 'push' && github.ref == 'refs/heads/work/w08-release-verify-408319be' && github.event.before == 'a1a054837d416b847523df37c956e549b8f696d8' && github.run_attempt == 1 }}
     runs-on: ubuntu-24.04
     environment:
       name: w08-isolated-validation
@@ -79,13 +79,84 @@ jobs:
           cp -a "$RUNNER_TEMP/w08-tools" "$tools"
           user=w08stagea
           port=18783
-          # Stage A control only; dedicated temporary OS identity, no business credentials.
-          if id "$user" >/dev/null 2>&1; then echo "HOLD: temporary user exists"; exit 1; fi
-          sudo useradd --create-home --shell /usr/sbin/nologin "$user"
+          uid=
+          user_created=0
+          proxy_pid=
+          controller_uid="$(id -u)"
+          cleanup() {
+            local original_rc=$? cleanup_failed=0 current_uid= rc=0
+            trap - EXIT
+            set +e
+            # Stop only the proxy child started by this task. Keep any scoped
+            # network denial rules until the hosted VM is decommissioned.
+            if test -n "$proxy_pid"; then
+              if jobs -p | grep -Fxq -- "$proxy_pid"; then
+                if kill -KILL "$proxy_pid"; then
+                  wait "$proxy_pid" 2>/dev/null || true
+                else
+                  cleanup_failed=1
+                fi
+              else
+                wait "$proxy_pid" 2>/dev/null || true
+              fi
+            fi
+            # Never touch a preexisting or unmatched account. No broad process
+            # kill, recursive home deletion, policy or firewall-rule removal.
+            if test "$user_created" = 1; then
+              current_uid="$(id -u "$user" 2>/dev/null)"
+              if [[ "$uid" =~ ^[1-9][0-9]*$ ]] && test "$uid" != "$controller_uid" && test "$current_uid" = "$uid"; then
+                sudo -n -u root -- /usr/bin/pkill -KILL -u "$uid" >/dev/null 2>&1
+                rc=$?
+                if test "$rc" -gt 1; then cleanup_failed=1; fi
+                # Confirm process absence via a successful privileged listing;
+                # a failed query must not be interpreted as an empty list.
+                if sudo -n -u root -- /usr/bin/ps -eo uid= > "$scratch/cleanup-uids.txt" &&
+                   awk -v uid="$uid" 'NF != 1 || $1 !~ /^[0-9]+$/ {bad=1} {seen=1} $1 == uid {found=1} END {exit seen && !bad && !found ? 0 : 1}' "$scratch/cleanup-uids.txt"; then
+                  if sudo -n -u root -- /usr/sbin/userdel "$user"; then
+                    getent passwd "$user" >/dev/null 2>&1
+                    rc=$?
+                    if test "$rc" = 2; then
+                      echo 'W08_TEMP_UID_CLEANUP_CONFIRMED'
+                    else
+                      cleanup_failed=1
+                    fi
+                  else
+                    cleanup_failed=1
+                  fi
+                else
+                  cleanup_failed=1
+                fi
+              else
+                cleanup_failed=1
+              fi
+            else
+              echo 'W08_TEMP_UID_CLEANUP_NO_CONFIRMED_CREATION'
+            fi
+            if test "$cleanup_failed" != 0; then
+              echo 'HOLD: temporary resource cleanup unconfirmed'
+              if test "$original_rc" = 0; then original_rc=1; fi
+            fi
+            exit "$original_rc"
+          }
+          # Arm cleanup BEFORE account creation or any UID qualification.
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          # Stage A control only; require explicit absence and a private group.
+          for database in passwd group; do
+            if getent "$database" "$user" >/dev/null 2>&1; then
+              echo 'HOLD: temporary account or group exists'; exit 1
+            else
+              rc=$?
+              test "$rc" = 2 || { echo 'HOLD: temporary identity lookup failed'; exit 1; }
+            fi
+          done
+          sudo -n -u root -- /usr/sbin/useradd --create-home --user-group --shell /usr/sbin/nologin "$user"
+          user_created=1
           uid="$(id -u "$user")"
-          test "$uid" -gt 0
-          test "$uid" != "$(id -u)"
-          if sudo -n -l -U "$user" >/dev/null 2>&1; then echo 'HOLD: temporary UID has sudo'; exit 1; fi
+          [[ "$uid" =~ ^[1-9][0-9]*$ ]]
+          test "$uid" != "$controller_uid"
+          python3 "$p/verify_frozen_pack.py" uid-gate "$user" "$uid"
           mkdir -m 755 "$ctrl"
           for f in verify_frozen_pack.py source-binding.json edge-graph-qualification.UNVERIFIED.REVIEW-ONLY.lock.json; do
             cp -- "$p/$f" "$ctrl/$f"
@@ -106,14 +177,6 @@ jobs:
           proposal="$ctrl/edge-graph-qualification.UNVERIFIED.REVIEW-ONLY.lock.json"
           PATHFIX="$tools/node-v22.23.4-linux-x64/bin:$tools:/usr/bin:/bin"
           proxy="http://127.0.0.1:$port"
-          proxy_pid=
-          cleanup() {
-            # Only this ephemeral UID and this local proxy. No remote changes.
-            sudo pkill -KILL -u "$uid" >/dev/null 2>&1 || true
-            if test -n "$proxy_pid"; then kill "$proxy_pid" 2>/dev/null || true; wait "$proxy_pid" 2>/dev/null || true; fi
-            # The disposable runner is destroyed by GitHub; scoped rules remain fail-closed until then.
-          }
-          trap cleanup EXIT
           # Direct network denied for dedicated non-sudo UID, IPv4 and IPv6.
           # The ONLY outbound socket exception is the loopback HTTPS proxy.
           sudo iptables -I OUTPUT 1 -m owner --uid-owner "$uid" -j REJECT

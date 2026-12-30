@@ -36,9 +36,9 @@ def verify(p, contract):
 
 # Exact one-use batch contract; no embedded self-referential Git hash.
 import os, re, subprocess, urllib.parse
-BATCH='W08-159-R4-STAGE-A-20261230-03'
-PARENT='51c0e45d9f45a45302a33270f730f805f8ddde44'
-PARENT_TREE='8f5ab91efab5b3ab41ca873159089560e427aff5'
+BATCH='W08-159-R4-STAGE-A-20261230-04'
+PARENT='a1a054837d416b847523df37c956e549b8f696d8'
+PARENT_TREE='46db1836c979981f8b82248c52e5915cef1a67d0'
 BRANCH='refs/heads/work/w08-release-verify-408319be'
 MARKER='.github/w08-validation/dependency-qualified-run.json'
 BASE='.github/w08-validation/'
@@ -63,8 +63,8 @@ def bind_event(repo, event, environ):
     require(git(repo,'rev-list','--parents','-n','1','HEAD').split()==[head,PARENT],'one exact parent')
     require(git(repo,'rev-parse',PARENT+'^{tree}')==PARENT_TREE,'parent tree')
     raw=git(repo,'diff-tree','--no-commit-id','-r','--name-status',PARENT,head)
-    changed=PATHS-{BASE+'edge-graph-qualification.UNVERIFIED.REVIEW-ONLY.lock.json'}
-    require(set(raw.splitlines())=={'M\t'+p for p in changed} and len(raw.splitlines())==5,'exact five modifications; unchanged Edge proposal')
+    changed={MARKER,BASE+'verify_frozen_pack.py',BASE+'source-binding.json','.github/workflows/w08-source-dependency-qualification.yml'}
+    require(set(raw.splitlines())=={'M\t'+p for p in changed} and len(raw.splitlines())==4,'exact four modifications; unchanged source ZIP and Edge proposal')
     marker=json.loads((repo/MARKER).read_text())
     require(marker.get('batch')==BATCH and marker.get('parent')==PARENT and marker.get('candidate_tree')==TREE,'marker identity')
     require(marker.get('operation')=='single-stage-a-source-qualification' and set(marker.get('files',{}))==PATHS-{MARKER},'marker scope')
@@ -330,6 +330,74 @@ def graph_receipt(q,cache,graphs,proposal,contract,metadata):
     # proof of runtime execution/imports or independent hashing of all tarballs.
     print(json.dumps({'stage':'edge_graph_receipt','entries':61,'npm_snapshot':{k:g['npm'][k]['integrity'] for k in sorted(snapshots)},'npm_entry_reachable':{k:g['npm'][k]['integrity'] for k in sorted(reached)},'npm_snapshot_only':sorted(snapshots-reached),'npm_not_in_snapshot':sorted(set(g['npm'])-snapshots),'jsr_entry_reachable':{k:g['jsr'][k]['integrity'] for k in sorted(jsr_reached)},'jsr_not_entry_reachable':sorted(set(g['jsr'])-jsr_reached),'ton_zod_entry_reachable':['zod@4.6.6'],'official_range':metadata['@ton/ton']['zod_range'],'reachability_semantics':'resolved entry code/type graph and npm snapshot transitive package edges, not runtime execution','graph_adopted':False},sort_keys=True))
 
+# Permission qualification is read-only; never execute a command as the
+# target through its own sudo and never alter sudoers to obtain a PASS.
+def sudo_listing_state(result, user, hosts):
+    """Canonical C-locale listing only. Unknown/contradictory output is HOLD."""
+    if result.returncode not in (0,1): return 'QUERY_ERROR'
+    if len(result.stdout)+len(result.stderr)>32768: return 'QUERY_ERROR'
+    try: out,err=result.stdout.decode('ascii'),result.stderr.decode('ascii')
+    except UnicodeDecodeError: return 'QUERY_ERROR'
+    # No additional warnings or lines may be mistaken for an explicit denial.
+    denied={f'User {user} is not allowed to run sudo on {h}.' for h in hosts}
+    if result.returncode==1:
+        if (not err and out.rstrip('\n') in denied) or (not out and err.rstrip('\n') in denied):
+            return 'DENIED'
+        return 'QUERY_ERROR'
+    # sudo(8): list without a command returns 0 for allowed/authenticated.
+    # Require the exact target/host header and at least one policy entry;
+    # zero with empty, contradictory or unfamiliar output is not a denial.
+    if err: return 'QUERY_ERROR'
+    lines=out.splitlines()
+    if any(line.strip() in denied for line in lines): return 'QUERY_ERROR'
+    headings={f'User {user} may run the following commands on {h}:' for h in hosts}
+    positions=[i for i,line in enumerate(lines) if line in headings]
+    if len(positions)!=1: return 'QUERY_ERROR'
+    if not any(re.match(r'^\s+\([^)]+\)\s+\S',line) for line in lines[positions[0]+1:]):
+        return 'QUERY_ERROR'
+    return 'AUTHORIZED'
+
+def query_sudo_listing(user, hosts):
+    # Privileged controller lists the target's policy, not target execution.
+    # C locale and clean PATH distinguish a canonical refusal from a failure
+    # to query policy, without leaking arbitrary policy text to public logs.
+    env={'PATH':'/usr/sbin:/usr/bin:/sbin:/bin','LC_ALL':'C','LANG':'C'}
+    argv=['/usr/bin/sudo','-n','-u','root','--','/usr/bin/env','-i',
+          'LC_ALL=C','LANG=C','PATH=/usr/sbin:/usr/bin:/sbin:/bin',
+          '/usr/bin/sudo','-n','-l','-U',user]
+    try:
+        result=subprocess.run(argv,env=env,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=12,check=False)
+    except (OSError,subprocess.TimeoutExpired) as ex:
+        print(json.dumps({'stage':'uid_sudo_policy','subject':user,'state':'QUERY_ERROR','error':type(ex).__name__},sort_keys=True),flush=True)
+        return 'QUERY_ERROR'
+    state=sudo_listing_state(result,user,hosts)
+    # Public receipt contains classification, exit status and byte identity,
+    # not raw sudoers policy, host paths or potentially sensitive errors.
+    print(json.dumps({'stage':'uid_sudo_policy','subject':user,'state':state,'exit_code':result.returncode,
+        'stdout_bytes':len(result.stdout),'stderr_bytes':len(result.stderr),
+        'stdout_sha256':digest(result.stdout),'stderr_sha256':digest(result.stderr)},sort_keys=True),flush=True)
+    return state
+
+def qualify_temp_uid(user, expected_uid):
+    import pwd, grp, socket
+    require(user=='w08stagea' and expected_uid.isascii() and expected_uid.isdecimal(),'exact temporary identity')
+    uid=int(expected_uid)
+    account=pwd.getpwnam(user)
+    require(uid>0 and uid!=os.getuid() and account.pw_uid==uid and account.pw_gid>0,'nonprivileged separate UID/GID')
+    group=grp.getgrgid(account.pw_gid)
+    require(group.gr_name==user and set(os.getgrouplist(user,account.pw_gid))=={account.pw_gid},'dedicated private group only')
+    require(account.pw_shell=='/usr/sbin/nologin','temporary login shell')
+    host=socket.gethostname()
+    require(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.-]{0,252}',host) is not None,'known local host identity')
+    hosts={host,host.split('.')[0]}
+    # Positive control: a known root policy must be listable. No sudo
+    # command is executed by either subject. Only exact target denial passes.
+    require(query_sudo_listing('root',hosts)=='AUTHORIZED','sudo policy observer positive control failed')
+    state=query_sudo_listing(user,hosts)
+    require(state=='DENIED','temporary UID sudo policy '+state)
+    print(json.dumps({'stage':'uid_qualification','state':'PASS_EXPLICIT_DENIAL','uid':uid,
+                      'private_group_only':True,'login_disabled':True},sort_keys=True),flush=True)
+
 def main():
     args=sys.argv[1:]
     if len(args)==2 and args[0]!="proxy": print(json.dumps(verify(Path(args[0]),json.loads(Path(args[1]).read_text())),sort_keys=True));return
@@ -339,6 +407,7 @@ def main():
     elif cmd=='locks' and len(a)==2:lock_bytes(Path(a[0]),json.loads(Path(a[1]).read_text()))
     elif cmd=='entries' and len(a)==2:print('\n'.join(edge_list(Path(a[0]),json.loads(Path(a[1]).read_text()))))
     elif cmd=='tools' and len(a)==2:acquire_tools(Path(a[0]),json.loads(Path(a[1]).read_text()))
+    elif cmd=='uid-gate' and len(a)==2:qualify_temp_uid(a[0],a[1])
     elif cmd=='proxy' and len(a)==1:serve_proxy(int(a[0]))
     elif cmd=='metadata' and len(a)==2:registry_metadata(Path(a[0]),Path(a[1]))
     elif cmd=='graph' and len(a)==6:graph_receipt(*map(Path,a[:4]),json.loads(Path(a[4]).read_text()),json.loads(Path(a[5]).read_text()))
