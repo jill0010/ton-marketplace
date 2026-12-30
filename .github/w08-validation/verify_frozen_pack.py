@@ -2,15 +2,15 @@
 """Stage A control. Offline verification functions and explicitly invoked isolated qualification helpers."""
 import hashlib, json, stat, sys, zipfile
 from pathlib import Path, PurePosixPath
-SHA='45af68cff0be67428be3c9238f1e67f0877b688b94a012782867570b50499699'
-TREE='862ade0f6c02b8b8a9db5b83a80f5229396d084c'
-MANIFEST='a78579a5f2bb3f41bd11c2890bd36b375d9a441c2a9af744a9b057493f5a3ca8'
+SHA='9edb63c38b287c5374df7ae2564b872c61cf09bd40e1974f061010b059217885'
+TREE='21b8568cdadf395d737710c8e0e98d7746c75c07'
+MANIFEST='a6fa3bd6f3320c6ddccb70796b6808ae38cc6068e172d85278c24e68dd865ba0'
 def digest(b): return hashlib.sha256(b).hexdigest()
 def require(p, reason):
     if not p: raise ValueError(reason)
 def examine(z, entries):
     names=z.namelist()
-    require(len(names)==len(set(names))==17 and set(names)==set(entries),'exact archive entries')
+    require(len(names)==len(set(names))==18 and set(names)==set(entries),'exact archive entries')
     require(sum(x.file_size for x in z.infolist())<=1_000_000,'uncompressed limit')
     for i in z.infolist():
         p=PurePosixPath(i.filename)
@@ -20,16 +20,16 @@ def examine(z, entries):
         require(i.file_size==entries[i.filename]['size'],'size mismatch')
         require(digest(z.read(i))==entries[i.filename]['sha256'],'entry digest mismatch')
     lines=z.read('SHA256SUMS').decode().splitlines()
-    require(len(lines)==16,'checksum count')
+    require(len(lines)==17,'checksum count')
     parsed=dict((p,h) for h,p in (x.split('  ',1) for x in lines))
     require(parsed=={p:v['sha256'] for p,v in entries.items() if p!='SHA256SUMS'},'checksum manifest')
     m=json.loads(z.read('reconstruction.json'))
-    require(m['final_tree']==TREE and m['final_records']==2127 and len(m['patches'])==11,'frozen identity')
+    require(m['final_tree']==TREE and m['final_records']==2127 and len(m['patches'])==12,'frozen identity')
     f=z.read('final-tree.tsv')
     require(digest(f)==MANIFEST and len(f.splitlines())==2127,'tree manifest identity')
     return {'entries':len(names),'patches':len(m['patches']),'tree_records':len(f.splitlines()),'uncompressed_bytes':sum(i.file_size for i in z.infolist())}
 def verify(p, contract):
-    require(p.stat().st_size==292307,'archive size mismatch')
+    require(p.stat().st_size==295249,'archive size mismatch')
     require(digest(p.read_bytes())==SHA==contract['pack_sha256'],'archive SHA256 mismatch')
     with zipfile.ZipFile(p) as z:
         return examine(z,contract['entries'])
@@ -37,9 +37,9 @@ def verify(p, contract):
 # Exact one-use batch contract; no embedded self-referential Git hash.
 import os, re, subprocess, urllib.parse
 import edge_07_runtime as trial07
-BATCH='W08-159-R4-STAGE-A-20261230-07'
-PARENT='c621e7b2d6a550898f7688ee4b4478d0f17c7e2b'
-PARENT_TREE='e15a6de2b6b1e475d3213d81f5757d4d201eab50'
+BATCH='W08-159-R4-STAGE-A-20261230-08'
+PARENT='19123373d4e57da5fcaedd288a77bfe2f318db23'
+PARENT_TREE='a7faa8a4487ba458f32d02a6031c9302750f4f5b'
 BRANCH='refs/heads/work/w08-release-verify-408319be'
 MARKER='.github/w08-validation/dependency-qualified-run.json'
 BASE='.github/w08-validation/'
@@ -66,12 +66,12 @@ def bind_event(repo, event, environ):
     require(git(repo,'rev-list','--parents','-n','1','HEAD').split()==[head,PARENT],'one exact parent')
     require(git(repo,'rev-parse',PARENT+'^{tree}')==PARENT_TREE,'parent tree')
     raw=git(repo,'diff-tree','--no-commit-id','-r','--name-status',PARENT,head)
-    changed={MARKER,BASE+'verify_frozen_pack.py',BASE+'source-binding.json','.github/workflows/w08-source-dependency-qualification.yml'}
-    expected_changes={'M\t'+p for p in changed}|{'A\t'+p for p in ADDED}
-    require(set(raw.splitlines())==expected_changes and len(raw.splitlines())==len(expected_changes),'exact trial modifications and additions; unchanged 06 proposal and source ZIP')
+    changed={MARKER,BASE+'verify_frozen_pack.py',BASE+'source-binding.json','.github/workflows/w08-source-dependency-qualification.yml',BASE+'source/Freegment-W08-159-R4-Source-Only-REVIEW-ONLY-20261230.zip',BASE+'edge-07-policy.json',BASE+'edge_07_runtime.py'}
+    expected_changes={'M\t'+p for p in changed}
+    require(set(raw.splitlines())==expected_changes and len(raw.splitlines())==len(expected_changes),'exact batch 08 modifications; unchanged trial lock, fixtures and dependency graph')
     marker=json.loads((repo/MARKER).read_text())
     require(marker.get('batch')==BATCH and marker.get('parent')==PARENT and marker.get('candidate_tree')==TREE,'marker identity')
-    require(marker.get('operation')=='single-stage-a-edge-compatibility-trial-07' and set(marker.get('files',{}))==PATHS-{MARKER},'marker scope')
+    require(marker.get('operation')=='single-stage-a-edge-compatibility-trial-08' and set(marker.get('files',{}))==PATHS-{MARKER},'marker scope')
     for p in PATHS:
         f=repo/p
         row=git(repo,'ls-tree','HEAD','--',p)

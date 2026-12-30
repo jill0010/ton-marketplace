@@ -85,7 +85,7 @@ def declared_ranges(key,manifest,row,policy):
 
 def acquire(policy_path,lock_path,output,semver):
     policy=json.loads(policy_path.read_text()); lock=json.loads(lock_path.read_text());lock_consistency(policy,lock)
-    need(policy['purpose']=='ONE_TRIAL_ONLY_NOT_ADOPTION' and policy['batch']=='W08-159-R4-STAGE-A-20261230-07','trial policy identity')
+    need(policy['purpose']=='ONE_TRIAL_ONLY_NOT_ADOPTION' and policy['batch']=='W08-159-R4-STAGE-A-20261230-08','trial policy identity')
     def one(pair):
         key,row=pair; n=row['name']; v=row['version']
         meta=get_bytes('https://registry.npmjs.org/'+urllib.parse.quote(n,safe='')+'/'+v,'registry.npmjs.org',2_000_000)

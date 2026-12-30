@@ -1,7 +1,7 @@
 {
   "actual_joint_validation": "HOLD",
   "branch": "work/w08-release-verify-408319be",
-  "candidate_tree": "862ade0f6c02b8b8a9db5b83a80f5229396d084c",
+  "candidate_tree": "21b8568cdadf395d737710c8e0e98d7746c75c07",
   "edge_entrypoint_count": 61,
   "entries": {
     "126-tree.tsv": {
@@ -9,15 +9,15 @@
       "size": 229650
     },
     "README-REVIEW-ONLY.md": {
-      "sha256": "c11eec98b0a0b1ff5ec326aad16deb6cd2e01568aa8bf7783892d222794dcf97",
-      "size": 431
+      "sha256": "7a3e5f005f5dd919e7dc5ddd00f1a4cd9c73796562d5a45a1aa9745b05214c53",
+      "size": 489
     },
     "SHA256SUMS": {
-      "sha256": "f356b91ae1061b9b27b7cba6a8c2142067e991350a55ad83c8b76e7e7edb19c1",
-      "size": 1920
+      "sha256": "29387ddc346a482d32de71723a7eedd41b7d6eed94d70fc4c1a782003b525f08",
+      "size": 2057
     },
     "final-tree.tsv": {
-      "sha256": "a78579a5f2bb3f41bd11c2890bd36b375d9a441c2a9af744a9b057493f5a3ca8",
+      "sha256": "a6fa3bd6f3320c6ddccb70796b6808ae38cc6068e172d85278c24e68dd865ba0",
       "size": 231888
     },
     "materialize-review-only.py": {
@@ -68,9 +68,13 @@
       "sha256": "c5b8a5cbcb36b047fdc4ff1368e77d76ae284f1587ffb49b77eb40ff600aafef",
       "size": 17784
     },
+    "patches/12-Freegment-W08-159-R4-A07-TypeFix-REVIEW-ONLY-20261230.patch": {
+      "sha256": "f0c4bbe6edcaf59ce9f69eddaaa234d93803fc5c11a623297825135e8f624951",
+      "size": 6828
+    },
     "reconstruction.json": {
-      "sha256": "4852de5692a406113c82a1c4c29f99d7e39a9e74f0b861bf6aa5b7b9ef245885",
-      "size": 3695
+      "sha256": "d23804a10ac8612a34948eaf6d9eff438496bfffa051f88882ddbb2df037a8da",
+      "size": 3942
     }
   },
   "four_public_source_reads": {
@@ -116,10 +120,10 @@
   "owner_accepted_gate_run": 52615020693,
   "owner_accepted_wait_seconds": 1328,
   "pack_name": "Freegment-W08-159-R4-Source-Only-REVIEW-ONLY-20261230.zip",
-  "pack_sha256": "45af68cff0be67428be3c9238f1e67f0877b688b94a012782867570b50499699",
-  "pack_size": 292307,
-  "parent": "c621e7b2d6a550898f7688ee4b4478d0f17c7e2b",
-  "parent_tree": "e15a6de2b6b1e475d3213d81f5757d4d201eab50",
+  "pack_sha256": "9edb63c38b287c5374df7ae2564b872c61cf09bd40e1974f061010b059217885",
+  "pack_size": 295249,
+  "parent": "19123373d4e57da5fcaedd288a77bfe2f318db23",
+  "parent_tree": "a7faa8a4487ba458f32d02a6031c9302750f4f5b",
   "reconstruction": {
     "base_records": 2102,
     "base_tree": "408319be830877803fb52dab6af5b70f5fed74ef",
@@ -128,10 +132,10 @@
     "delta": {
       "A": 84,
       "D": 0,
-      "M": 75
+      "M": 78
     },
     "final_records": 2127,
-    "final_tree": "862ade0f6c02b8b8a9db5b83a80f5229396d084c",
+    "final_tree": "21b8568cdadf395d737710c8e0e98d7746c75c07",
     "patches": [
       {
         "expected_tree": "c362981e354e2b3de7d2dc5d7628f3536d93794b",
@@ -187,25 +191,30 @@
         "expected_tree": "862ade0f6c02b8b8a9db5b83a80f5229396d084c",
         "file": "patches/11-Freegment-W08-A-R4-Expiry-Fix-REVIEW-ONLY-20261230.patch",
         "sha256": "c5b8a5cbcb36b047fdc4ff1368e77d76ae284f1587ffb49b77eb40ff600aafef"
+      },
+      {
+        "expected_tree": "21b8568cdadf395d737710c8e0e98d7746c75c07",
+        "file": "patches/12-Freegment-W08-159-R4-A07-TypeFix-REVIEW-ONLY-20261230.patch",
+        "sha256": "f0c4bbe6edcaf59ce9f69eddaaa234d93803fc5c11a623297825135e8f624951"
       }
     ],
     "production_commit": "4d9f496f15821e6bc50c2400d597eaa4d43db569",
     "production_tree": "33cc27ad86f91f01fdaf1c6b7ea0c4ac61725171",
-    "proof": "Historical base: 2102 mode/blob/path triples matched two pinned remote snapshots in S review. Ten prior frozen patches preserved; 11th incremental patch verified by A copied Git index and 3-file byte reverse/forward. Partial materialization only (81 local files). Full materialization / checkout / runtime NOT_RUN. Source-only bundle REVIEW_ONLY, no transport or execution approval.",
+    "proof": "Inherits exact prior 159-R4 source packet/11 layers and 07 actual materialization (SOURCE_IDENTITY_PASS only). Layer 12: three production-identical prior blobs, full index tree change and reverse/forward proof, 39 mocked offline runtime checks, Node strip/parse only. Full 12-layer checkout and actual Deno semantic check NOT_RUN. REVIEW_ONLY; no transport/execution permission.",
     "repository": "jill0010/ton-marketplace"
   },
   "remote_refs_actual_read": {
     "feature/v4-consolidated": "7c3d4cf8e6bf302850b74924cbd55a72e17f544f",
     "feature/v4-unified": "4d9f496f15821e6bc50c2400d597eaa4d43db569",
-    "work/w08-release-verify-408319be": "c621e7b2d6a550898f7688ee4b4478d0f17c7e2b"
+    "work/w08-release-verify-408319be": "19123373d4e57da5fcaedd288a77bfe2f318db23"
   },
   "repository": "jill0010/ton-marketplace",
   "security_review": "REVIEW_REQUIRED",
-  "source_manifest_sha256": "a78579a5f2bb3f41bd11c2890bd36b375d9a441c2a9af744a9b057493f5a3ca8",
+  "source_manifest_sha256": "a6fa3bd6f3320c6ddccb70796b6808ae38cc6068e172d85278c24e68dd865ba0",
   "source_upload": "NOT_AUTHORIZED",
   "stage_a": {
     "added_cost_usd_cap": 0,
-    "batch": "W08-159-R4-STAGE-A-20261230-07",
+    "batch": "W08-159-R4-STAGE-A-20261230-08",
     "business_credentials": 0,
     "deno_official_zip_bytes": 43134427,
     "deno_official_zip_sha256": "96d071a7efe3104f3aab665ea4cfd7be8268a9b0e1ecdb4648b0108da91dd909",
@@ -304,8 +313,8 @@
       },
       ".github/w08-validation/edge-07-policy.json": {
         "bytes": 62599,
-        "git_blob": "506330b818867ada9e01580ee81797e9b01f3fd1",
-        "sha256": "ff814e92e9fc9586ec026fb86fbd0ed74fd9f5e00a38c7088e988971d8a249e9"
+        "git_blob": "414a278644ff87b17e772d3684dee36a2b16037d",
+        "sha256": "fee3f4c38256fddb952b2f9acacf8df0f36afa7991ad308f3a2dd5926123fd80"
       },
       ".github/w08-validation/edge-07-trial.lock.json": {
         "bytes": 21644,
@@ -314,8 +323,8 @@
       },
       ".github/w08-validation/edge_07_runtime.py": {
         "bytes": 12506,
-        "git_blob": "78cd3e1168cdeb4cf9ac3df7c259f912f49cb79d",
-        "sha256": "345143bc7baaa577b766efaddf9990b6840803a6b17484c9851effeda4aad21e"
+        "git_blob": "4fc95b3f1621b8d737e5e621d34d630217fc4450",
+        "sha256": "18a173066e2b0c789658edc9f19ecbaf72d45852ded913cf3b58368acd721485"
       }
     },
     "trial_only": true
