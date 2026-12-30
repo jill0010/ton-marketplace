@@ -1,7 +1,7 @@
 # Final candidate for separate owner authorization; NOT uploaded or activated.
 # The external approval record binds the exact trial blobs, tree and actual
 # single-parent detached commit before the one non-force ref transition.
-name: W08 Stage A-08 frozen Edge compatibility trial
+name: W08 Stage A-09 frozen Edge compatibility trial
 'on':
   push:
     branches: [work/w08-release-verify-408319be]
@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   qualify-frozen-source:
-    if: ${{ github.repository == 'jill0010/ton-marketplace' && github.event_name == 'push' && github.ref == 'refs/heads/work/w08-release-verify-408319be' && github.event.before == '19123373d4e57da5fcaedd288a77bfe2f318db23' && github.run_attempt == 1 }}
+    if: ${{ github.repository == 'jill0010/ton-marketplace' && github.event_name == 'push' && github.ref == 'refs/heads/work/w08-release-verify-408319be' && github.event.before == '3df3386de98141412abab8305856e8700c654764' && github.run_attempt == 1 }}
     runs-on: ubuntu-24.04
     environment:
       name: w08-isolated-validation

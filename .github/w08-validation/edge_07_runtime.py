@@ -85,7 +85,7 @@ def declared_ranges(key,manifest,row,policy):
 
 def acquire(policy_path,lock_path,output,semver):
     policy=json.loads(policy_path.read_text()); lock=json.loads(lock_path.read_text());lock_consistency(policy,lock)
-    need(policy['purpose']=='ONE_TRIAL_ONLY_NOT_ADOPTION' and policy['batch']=='W08-159-R4-STAGE-A-20261230-08','trial policy identity')
+    need(policy['purpose']=='ONE_TRIAL_ONLY_NOT_ADOPTION' and policy['batch']=='W08-159-R4-STAGE-A-20261230-09','trial policy identity')
     def one(pair):
         key,row=pair; n=row['name']; v=row['version']
         meta=get_bytes('https://registry.npmjs.org/'+urllib.parse.quote(n,safe='')+'/'+v,'registry.npmjs.org',2_000_000)
@@ -174,16 +174,95 @@ def verify_packages(ids,paths,ctx):
         need(actual==set(evidence['files']),'unexpected files inside actual package root')
         ctx['_verified_paths'][k]=str(p)
 
+def _jsr_cache_bytes(cache, local, relative):
+    # Walk the exact DENO_DIR path without following any link, including ancestors.
+    import os, stat
+    path=cache/relative
+    need(cache.is_absolute() and cache.anchor=='/' and '..' not in cache.parts and
+         local==str(path),'JSR selected cache path')
+    flags=os.O_PATH|os.O_DIRECTORY|os.O_NOFOLLOW
+    directory=os.open('/',flags)
+    try:
+        for part in path.parts[1:-1]:
+            child=os.open(part,flags,dir_fd=directory)
+            os.close(directory)
+            directory=child
+        fd=os.open(path.name,os.O_RDONLY|os.O_NONBLOCK|os.O_NOFOLLOW,dir_fd=directory)
+    finally:
+        os.close(directory)
+    with os.fdopen(fd,'rb') as stream:
+        st=os.fstat(fd)
+        need(stat.S_ISREG(st.st_mode) and st.st_nlink==1,'JSR regular single-link file')
+        data=stream.read()
+        after=os.fstat(fd)
+        need(len(data)==st.st_size==after.st_size and st.st_ctime_ns==after.st_ctime_ns,'JSR cache changed')
+        return data
+
+def _jsr_cache_metadata(payload, expected_url):
+    def unique(pairs):
+        result=dict(pairs)
+        need(len(pairs)==len(result),'JSR duplicate JSON field')
+        return result
+    def unsigned(token):
+        need(token.isdecimal() and len(token)<=20 and int(token)<2**64,'JSR time')
+        return int(token)
+    # Deno 2.9.9 GlobalHttpCache::set writes a single UTF-8 record up to EOF.
+    text=payload.decode('utf-8')
+    obj,end=json.JSONDecoder(object_pairs_hook=unique,parse_int=unsigned,
+                             parse_constant=unsigned,parse_float=unsigned).raw_decode(text)
+    need(end==len(text) and '\r' not in text and isinstance(obj,dict) and
+         set(obj)=={'headers','url','time'} and obj['url']==expected_url and
+         type(obj['time']) is int and isinstance(obj['headers'],dict),'JSR cache record')
+    for k,v in obj['headers'].items():
+        need(isinstance(v,str) and k.lower() not in ('location','x-deno-not-found'),'JSR cached response type')
+        k.encode('utf-8'); v.encode('utf-8')  # reject unpaired surrogate escapes
+
 def verify_jsr(mod,key,ctx,cache):
     if '_policy' not in ctx:return
-    evidence=ctx['jsr'][key]
-    u=urllib.parse.urlsplit(mod['specifier']); n,v=key.rsplit('@',1); prefix='/'+n+'/'+v
-    need(u.scheme=='https' and u.hostname=='jsr.io' and u.path.startswith(prefix+'/'),'JSR resolved origin/version')
-    raw=urllib.parse.unquote(u.path[len(prefix):]); row=evidence['manifest'].get(raw)
-    need(isinstance(row,dict),'JSR file not in verified manifest')
-    local=mod.get('local')
-    need(isinstance(local,str),'JSR local byte path absent')
-    p=Path(local).resolve();need(p.is_relative_to(cache.resolve()) and p.is_file(),'JSR local cache path')
-    b=p.read_bytes();checksum=row['checksum']
-    rawhex=sha(b)
-    need(len(b)==row['size'] and checksum in ('sha256-'+rawhex,'sha256-'+base64.b64encode(bytes.fromhex(rawhex)).decode()),'JSR selected file bytes mismatch')
+    package='@supabase/functions-js@2.120.1'
+    file='/src/edge-runtime.d.ts'
+    path='/@supabase/functions-js/2.120.1'+file
+    url='https://jsr.io'+path
+    relative='remote/https/jsr.io/'+sha(path.encode('ascii'))
+    report={'stage':'jsr_selected_file','expected_path':path,'cache_relative':relative,
+            'expected_bytes':None,'expected_sha256':None,'container_bytes':None,'container_sha256':None,
+            'body_bytes':None,'body_sha256':None,'result':'FAIL'}
+    step='manifest_identity'
+    try:
+        need(key==package and set(ctx['_policy']['jsr'])==set(ctx['jsr'])=={key},step)
+        evidence=ctx['jsr'][key]
+        integrity=ctx['_policy']['jsr'][key]['integrity']
+        need(evidence['origin']=='https://jsr.io/' and re.fullmatch('[0-9a-f]{64}',integrity)
+             and evidence['metadata_sha256']==integrity,step)
+        row=evidence['manifest'][file]
+        size,checksum=row['size'],row['checksum']
+        need(type(size) is int and size>=0 and checksum.startswith('sha256-'),step)
+        digest=checksum[7:]
+        if not re.fullmatch('[0-9a-f]{64}',digest):
+            decoded=base64.b64decode(digest,validate=True)
+            need(len(decoded)==32 and base64.b64encode(decoded).decode()==digest,step)
+            digest=decoded.hex()
+        report.update(expected_bytes=size,expected_sha256=digest)
+        step='resolved_url'
+        need(mod['specifier']==url,step)
+        step='cache_path'
+        data=_jsr_cache_bytes(cache,mod.get('local'),relative)
+        report.update(container_bytes=len(data),container_sha256=sha(data))
+        # Split at the final LF like deno_cache_dir. No text conversion of
+        # the body and no fallback to the container or a manifest-sized slice.
+        step='cache_boundary'
+        marker=b'// denoCacheMetadata='
+        body,lf,tail=data.rpartition(b'\n')
+        need(lf and tail.startswith(marker) and data.count(b'\n'+marker)==1,step)
+        report.update(body_bytes=len(body),body_sha256=sha(body))
+        step='cache_record'
+        _jsr_cache_metadata(tail[len(marker):],url)
+        step='body_length'
+        need(report['body_bytes']==size,step)
+        step='body_sha256'
+        need(report['body_sha256']==digest,step)
+    except Exception:
+        print(json.dumps(dict(report,reason=step),sort_keys=True),flush=True)
+        raise ValueError('JSR selected file verification failed: '+step) from None
+    report['result']='PASS'
+    print(json.dumps(report,sort_keys=True),flush=True)

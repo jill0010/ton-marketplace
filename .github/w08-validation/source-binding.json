@@ -122,8 +122,8 @@
   "pack_name": "Freegment-W08-159-R4-Source-Only-REVIEW-ONLY-20261230.zip",
   "pack_sha256": "9edb63c38b287c5374df7ae2564b872c61cf09bd40e1974f061010b059217885",
   "pack_size": 295249,
-  "parent": "19123373d4e57da5fcaedd288a77bfe2f318db23",
-  "parent_tree": "a7faa8a4487ba458f32d02a6031c9302750f4f5b",
+  "parent": "3df3386de98141412abab8305856e8700c654764",
+  "parent_tree": "7105d2865cf6bad2a9915bda92fc65de587a3aba",
   "reconstruction": {
     "base_records": 2102,
     "base_tree": "408319be830877803fb52dab6af5b70f5fed74ef",
@@ -206,7 +206,7 @@
   "remote_refs_actual_read": {
     "feature/v4-consolidated": "7c3d4cf8e6bf302850b74924cbd55a72e17f544f",
     "feature/v4-unified": "4d9f496f15821e6bc50c2400d597eaa4d43db569",
-    "work/w08-release-verify-408319be": "19123373d4e57da5fcaedd288a77bfe2f318db23"
+    "work/w08-release-verify-408319be": "3df3386de98141412abab8305856e8700c654764"
   },
   "repository": "jill0010/ton-marketplace",
   "security_review": "REVIEW_REQUIRED",
@@ -214,7 +214,7 @@
   "source_upload": "NOT_AUTHORIZED",
   "stage_a": {
     "added_cost_usd_cap": 0,
-    "batch": "W08-159-R4-STAGE-A-20261230-08",
+    "batch": "W08-159-R4-STAGE-A-20261230-09",
     "business_credentials": 0,
     "deno_official_zip_bytes": 43134427,
     "deno_official_zip_sha256": "96d071a7efe3104f3aab665ea4cfd7be8268a9b0e1ecdb4648b0108da91dd909",
@@ -313,8 +313,8 @@
       },
       ".github/w08-validation/edge-07-policy.json": {
         "bytes": 62599,
-        "git_blob": "414a278644ff87b17e772d3684dee36a2b16037d",
-        "sha256": "fee3f4c38256fddb952b2f9acacf8df0f36afa7991ad308f3a2dd5926123fd80"
+        "git_blob": "dac66edc87b109d7f9f58bf4265b6ccf7e168125",
+        "sha256": "82f6031133504cb4dcc1bea80878d5b4f600a2b23cf1ec43eff54695daba5dd7"
       },
       ".github/w08-validation/edge-07-trial.lock.json": {
         "bytes": 21644,
@@ -322,9 +322,9 @@
         "sha256": "84c276a6bf4a21d788341255191458f8a32f1c74fbebcf1d46221224197fe5fe"
       },
       ".github/w08-validation/edge_07_runtime.py": {
-        "bytes": 12506,
-        "git_blob": "4fc95b3f1621b8d737e5e621d34d630217fc4450",
-        "sha256": "18a173066e2b0c789658edc9f19ecbaf72d45852ded913cf3b58368acd721485"
+        "bytes": 16283,
+        "git_blob": "cdfc57a1705490404f6e09fabd7490dce0385de4",
+        "sha256": "87322f36b5e7cc54e829fc31cf07e0c8581863fecadacbe099ef464a9c3b7408"
       }
     },
     "trial_only": true

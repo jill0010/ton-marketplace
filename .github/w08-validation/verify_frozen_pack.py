@@ -37,9 +37,9 @@ def verify(p, contract):
 # Exact one-use batch contract; no embedded self-referential Git hash.
 import os, re, subprocess, urllib.parse
 import edge_07_runtime as trial07
-BATCH='W08-159-R4-STAGE-A-20261230-08'
-PARENT='19123373d4e57da5fcaedd288a77bfe2f318db23'
-PARENT_TREE='a7faa8a4487ba458f32d02a6031c9302750f4f5b'
+BATCH='W08-159-R4-STAGE-A-20261230-09'
+PARENT='3df3386de98141412abab8305856e8700c654764'
+PARENT_TREE='7105d2865cf6bad2a9915bda92fc65de587a3aba'
 BRANCH='refs/heads/work/w08-release-verify-408319be'
 MARKER='.github/w08-validation/dependency-qualified-run.json'
 BASE='.github/w08-validation/'
@@ -66,12 +66,12 @@ def bind_event(repo, event, environ):
     require(git(repo,'rev-list','--parents','-n','1','HEAD').split()==[head,PARENT],'one exact parent')
     require(git(repo,'rev-parse',PARENT+'^{tree}')==PARENT_TREE,'parent tree')
     raw=git(repo,'diff-tree','--no-commit-id','-r','--name-status',PARENT,head)
-    changed={MARKER,BASE+'verify_frozen_pack.py',BASE+'source-binding.json','.github/workflows/w08-source-dependency-qualification.yml',BASE+'source/Freegment-W08-159-R4-Source-Only-REVIEW-ONLY-20261230.zip',BASE+'edge-07-policy.json',BASE+'edge_07_runtime.py'}
+    changed={MARKER,BASE+'verify_frozen_pack.py',BASE+'source-binding.json','.github/workflows/w08-source-dependency-qualification.yml',BASE+'edge-07-policy.json',BASE+'edge_07_runtime.py'}
     expected_changes={'M\t'+p for p in changed}
-    require(set(raw.splitlines())==expected_changes and len(raw.splitlines())==len(expected_changes),'exact batch 08 modifications; unchanged trial lock, fixtures and dependency graph')
+    require(set(raw.splitlines())==expected_changes and len(raw.splitlines())==len(expected_changes),'exact batch 09 modifications; unchanged source ZIP, trial lock, fixtures and dependency graph')
     marker=json.loads((repo/MARKER).read_text())
     require(marker.get('batch')==BATCH and marker.get('parent')==PARENT and marker.get('candidate_tree')==TREE,'marker identity')
-    require(marker.get('operation')=='single-stage-a-edge-compatibility-trial-08' and set(marker.get('files',{}))==PATHS-{MARKER},'marker scope')
+    require(marker.get('operation')=='single-stage-a-edge-compatibility-trial-09' and set(marker.get('files',{}))==PATHS-{MARKER},'marker scope')
     for p in PATHS:
         f=repo/p
         row=git(repo,'ls-tree','HEAD','--',p)
