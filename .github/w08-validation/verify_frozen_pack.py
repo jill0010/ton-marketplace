@@ -37,9 +37,9 @@ def verify(p, contract):
 # Exact one-use batch contract; no embedded self-referential Git hash.
 import os, re, subprocess, urllib.parse
 import edge_07_runtime as trial07
-BATCH='W08-159-R4-STAGE-A-20261231-10'
-PARENT='de698877d9bdb2a784348fa57180c499d288df4e'
-PARENT_TREE='1ce8183b9c771ee6512d1998f738c7a04c1d3239'
+BATCH='W08-159-R4-STAGE-A-20261231-11'
+PARENT='619e328b8433ec77b69f063865663444e6e65192'
+PARENT_TREE='6ed0e1a959703fabe1a2239ff371a2406f6d6d92'
 BRANCH='refs/heads/work/w08-release-verify-408319be'
 MARKER='.github/w08-validation/dependency-qualified-run.json'
 BASE='.github/w08-validation/'
@@ -68,10 +68,10 @@ def bind_event(repo, event, environ):
     raw=git(repo,'diff-tree','--no-commit-id','-r','--name-status',PARENT,head)
     changed={MARKER,BASE+'verify_frozen_pack.py',BASE+'source-binding.json','.github/workflows/w08-source-dependency-qualification.yml',BASE+'edge-07-policy.json',BASE+'edge_07_runtime.py'}
     expected_changes={'M\t'+p for p in changed}
-    require(set(raw.splitlines())==expected_changes and len(raw.splitlines())==len(expected_changes),'exact batch 10 modifications; unchanged source ZIP, trial lock, fixtures and dependency graph')
+    require(set(raw.splitlines())==expected_changes and len(raw.splitlines())==len(expected_changes),'exact batch 11 modifications; unchanged source ZIP, trial lock, fixtures and dependency graph')
     marker=json.loads((repo/MARKER).read_text())
     require(marker.get('batch')==BATCH and marker.get('parent')==PARENT and marker.get('candidate_tree')==TREE,'marker identity')
-    require(marker.get('operation')=='single-stage-a-edge-compatibility-trial-10' and set(marker.get('files',{}))==PATHS-{MARKER},'marker scope')
+    require(marker.get('operation')=='single-stage-a-edge-compatibility-trial-11' and set(marker.get('files',{}))==PATHS-{MARKER},'marker scope')
     for p in PATHS:
         f=repo/p
         row=git(repo,'ls-tree','HEAD','--',p)
@@ -264,16 +264,89 @@ def entry_required_imports(entry):
         pairs[path]=[(path,'https://esm.sh/@supabase/supabase-js@2.49.1','@supabase/supabase-js@2.49.1')]
     return {(root+source, literal, pkg) for source,literal,pkg in pairs.get(entry.removeprefix(root),[])}
 
+def unique_graph_fields(pairs):
+    obj=dict(pairs)
+    require(len(obj)==len(pairs),'duplicate graph JSON field')
+    return obj
+
+
+def read_graph(path):
+    raw=path.read_bytes()
+    return json.loads(raw.decode('utf-8'),object_pairs_hook=unique_graph_fields),digest(raw)
+
+
+def graph_value_identity(record,key,approved_npm):
+    # Graph values may contain paths, query strings or other private text.
+    # Only a fixed JSON type, content fingerprint and an exact frozen public
+    # npm identity may leave the isolated graph. Never emit arbitrary values.
+    if not isinstance(record,dict) or key not in record:return {'present':False,'type':'missing'}
+    value=record[key]
+    typ={str:'string',dict:'object',list:'array',bool:'boolean',int:'integer',float:'number',type(None):'null'}.get(type(value),'unknown')
+    out={'present':True,'type':typ}
+    if isinstance(value,str):
+        body=value.encode('utf-8',errors='surrogatepass')
+        out.update({'sha256':digest(body),'utf8_surrogatepass_bytes':len(body)})
+        if key=='specifier':
+            out['scheme']=next((x for x in ('file','npm','jsr','node','https','http','data','blob') if value.startswith(x+':')),'other')
+            # Only exact matches against the already approved package IDs.
+            if value.startswith('npm:'):
+                pkg=value.removeprefix('npm:').removeprefix('/')
+                if pkg in approved_npm:out['approved_npm_identity']=pkg
+        elif key=='npmPackage':
+            pkg=value.removeprefix('npm:')
+            if pkg in approved_npm:out['approved_npm_identity']=pkg
+    return out
+
+
+def graph_module_record_identity(mod,approved_npm):
+    canonical=json.dumps(mod,sort_keys=True,ensure_ascii=True,separators=(',',':')).encode('ascii')
+    kind=mod.get('kind') if isinstance(mod,dict) else None
+    return {'record_type':{dict:'object',list:'array',str:'string',bool:'boolean',int:'integer',float:'number',type(None):'null'}.get(type(mod),'unknown'),
+            'record_sha256_canonical_json':digest(canonical),
+            'kind':kind if isinstance(kind,str) and kind in ('esm','npm','node','external','json','wasm','asserted','script') else 'other',
+            'specifier':graph_value_identity(mod,'specifier',approved_npm),
+            'npm_package':graph_value_identity(mod,'npmPackage',approved_npm)}
+
+
+def register_graph_module(mod,modules,positions,*,entry,entry_number,graph_sha256,position,module_count,approved_npm):
+    # Preserve exact raw specifier identity: no normalization, merging, alias
+    # substitution, or deduplication. Repeated records, even identical, STOP.
+    reason=None
+    spec=None
+    previous=None
+    if not isinstance(mod,dict):reason='MODULE_RECORD_NOT_OBJECT'
+    elif mod.get('error'):reason='MODULE_RESOLUTION_ERROR'
+    elif 'specifier' not in mod:reason='MODULE_SPECIFIER_MISSING'
+    elif not isinstance(mod['specifier'],str):reason='MODULE_SPECIFIER_NOT_STRING'
+    else:
+        spec=mod['specifier']
+        if not spec or not spec.strip():reason='MODULE_SPECIFIER_EMPTY'
+        elif spec in modules:
+            reason='MODULE_SPECIFIER_DUPLICATE'
+            previous=positions[spec]
+    if reason is not None:
+        current=graph_module_record_identity(mod,approved_npm)
+        report={'stage':'graph_module_identity_failure','result':'HOLD','reason':reason,
+                'entry':entry,'entry_number_1based':entry_number,'graph_sha256':graph_sha256,
+                'module_count':module_count,'module_position_1based':position,'current':current}
+        if previous is not None:
+            prior=graph_module_record_identity(modules[spec],approved_npm)
+            report.update({'previous_position_1based':previous,'previous':prior,
+                           'identical_canonical_record':prior['record_sha256_canonical_json']==current['record_sha256_canonical_json']})
+        # stderr stays visible even when the final graph recheck redirects stdout.
+        print(json.dumps(report,sort_keys=True,separators=(',',':')),file=sys.stderr,flush=True)
+        require(False,'module resolution error' if reason=='MODULE_RESOLUTION_ERROR' else 'duplicate or invalid graph module')
+    modules[spec]=mod
+    positions[spec]=position
+    return spec
+
+
 def graph_receipt(q,cache,graphs,proposal,contract,metadata):
     """Offline comparison of 61 actual deno info JSON outputs. Unrecognized format stops."""
-    def unique_fields(pairs):
-        obj=dict(pairs)
-        require(len(obj)==len(pairs),'duplicate graph JSON field')
-        return obj
     g=json.loads(proposal.read_text()); expected=edge_list(q,contract)
     snapshots=set(); reached=set(); jsr_reached=set(); ton_snapshot=set(); ton_reached=set(); ton_entries_proven=set()
     for i,entry in enumerate(expected):
-        d=json.loads((graphs/f'{i:02d}.json').read_text(),object_pairs_hook=unique_fields)
+        d,graph_sha256=read_graph(graphs/f'{i:02d}.json')
         # 2.9.9 version 1 serializes Resolution under singular "type". Only
         # the legacy unversioned reader uses "types". Neither is a code edge.
         v1='version' in d
@@ -286,12 +359,11 @@ def graph_receipt(q,cache,graphs,proposal,contract,metadata):
         require(ids<=set(g['npm']),'actual npm resolution outside proposal')
         if ton_here:
             require(edges[TON_RESOLVED_ID]==TON_REQUIRED_EDGES,'actual TON resolved peer/child edge mismatch')
-        modules={}
-        for mod in d['modules']:
-            require(not mod.get('error'),'module resolution error')
-            spec=mod.get('specifier','')
-            require(isinstance(spec,str) and spec not in modules,'duplicate or invalid graph module')
-            modules[spec]=mod
+        modules={}; positions={}
+        for position,mod in enumerate(d['modules'],1):
+            spec=register_graph_module(mod,modules,positions,entry=entry,entry_number=i+1,
+                                       graph_sha256=graph_sha256,position=position,
+                                       module_count=len(d['modules']),approved_npm=ids)
             if spec.startswith('https://'):
                 u=safe_url(spec,{'jsr.io'})
                 m=re.match(r'^/(@[^/]+/[^/]+)/([^/]+)/',u.path)
@@ -462,7 +534,7 @@ def graph_receipt(q,cache,graphs,proposal,contract,metadata):
 # This comparison is not wired into the historic 06 executable control.
 def rpc_fixture_graph_receipt(q,cache,graphs,proposal,contract,fixture_path,fixture_info,metadata):
     expected=edge_list(q,contract)
-    d=json.loads(fixture_info.read_text())
+    d,graph_sha256=read_graph(fixture_info)
     require(fixture_path.resolve().is_relative_to(q.resolve()) and d.get('roots')==[fixture_path.resolve().as_uri()],'fixture root mismatch')
     fe,fp=trial07.check_snapshot(d,q,cache,metadata)
     require(fe.get(TON_RESOLVED_ID)==TON_REQUIRED_EDGES,'fixture TON required edge missing')
@@ -471,7 +543,7 @@ def rpc_fixture_graph_receipt(q,cache,graphs,proposal,contract,fixture_path,fixt
     count=0; differences=[]
     for i,entry in enumerate(expected):
         if not any(k==TON_RESOLVED_ID for _,_,k in entry_required_imports(entry)): continue
-        business=json.loads((graphs/f'{i:02d}.json').read_text())
+        business,_=read_graph(graphs/f'{i:02d}.json')
         require(business.get('roots')==[(q/entry).resolve().as_uri()],'fixture comparison business root mismatch')
         be,bp=trial07.check_snapshot(business,q,cache,metadata)
         require(be.get(TON_RESOLVED_ID)==TON_REQUIRED_EDGES,'business TON required edge missing')
@@ -482,8 +554,11 @@ def rpc_fixture_graph_receipt(q,cache,graphs,proposal,contract,fixture_path,fixt
         count+=1
     require(count==5,'fixture requires five business TON graph comparisons')
     mods=d.get('modules');require(isinstance(mods,list),'fixture module graph absent')
-    byspec={m.get('specifier'):m for m in mods}
-    require(len(byspec)==len(mods) and all(isinstance(k,str) and not v.get('error') for k,v in byspec.items()),'invalid fixture modules')
+    byspec={}; positions={}
+    for position,mod in enumerate(mods,1):
+        register_graph_module(mod,byspec,positions,entry='SDK_FIXTURE',entry_number=None,
+                              graph_sha256=graph_sha256,position=position,
+                              module_count=len(mods),approved_npm=set(fe))
     require(all(k.startswith(('file:','npm:','node:')) for k in byspec),'unapproved fixture module scheme')
     for k in byspec:
         if k.startswith('file:'):
