@@ -37,9 +37,9 @@ def verify(p, contract):
 # Exact one-use batch contract; no embedded self-referential Git hash.
 import os, re, subprocess, urllib.parse
 import edge_07_runtime as trial07
-BATCH='W08-159-R4-STAGE-A-20261231-11'
-PARENT='619e328b8433ec77b69f063865663444e6e65192'
-PARENT_TREE='6ed0e1a959703fabe1a2239ff371a2406f6d6d92'
+BATCH='W08-159-R4-STAGE-A-20270101-12'
+PARENT='ddcf0244a4149271d36312f36d4afcd62176f1d9'
+PARENT_TREE='9ba83b8a772977927614cef4347cf1bcc0604060'
 BRANCH='refs/heads/work/w08-release-verify-408319be'
 MARKER='.github/w08-validation/dependency-qualified-run.json'
 BASE='.github/w08-validation/'
@@ -68,10 +68,10 @@ def bind_event(repo, event, environ):
     raw=git(repo,'diff-tree','--no-commit-id','-r','--name-status',PARENT,head)
     changed={MARKER,BASE+'verify_frozen_pack.py',BASE+'source-binding.json','.github/workflows/w08-source-dependency-qualification.yml',BASE+'edge-07-policy.json',BASE+'edge_07_runtime.py'}
     expected_changes={'M\t'+p for p in changed}
-    require(set(raw.splitlines())==expected_changes and len(raw.splitlines())==len(expected_changes),'exact batch 11 modifications; unchanged source ZIP, trial lock, fixtures and dependency graph')
+    require(set(raw.splitlines())==expected_changes and len(raw.splitlines())==len(expected_changes),'exact batch 12 modifications; unchanged source ZIP, trial lock, fixtures and dependency graph')
     marker=json.loads((repo/MARKER).read_text())
     require(marker.get('batch')==BATCH and marker.get('parent')==PARENT and marker.get('candidate_tree')==TREE,'marker identity')
-    require(marker.get('operation')=='single-stage-a-edge-compatibility-trial-11' and set(marker.get('files',{}))==PATHS-{MARKER},'marker scope')
+    require(marker.get('operation')=='single-stage-a-edge-compatibility-trial-12' and set(marker.get('files',{}))==PATHS-{MARKER},'marker scope')
     for p in PATHS:
         f=repo/p
         row=git(repo,'ls-tree','HEAD','--',p)
@@ -341,6 +341,171 @@ def register_graph_module(mod,modules,positions,*,entry,entry_number,graph_sha25
     return spec
 
 
+# Deno 2.9.9 info v1 rewrites two request leaves to one name/version.
+# This is a proof about one exact graph, never a registration rule.
+_ADMIN_ENTRY='supabase/functions/admin-product-management/index.ts'
+_ADMIN_CORE='@ton/core@0.63.1_@ton+crypto@3.3.0'
+_ADMIN_NV='npm:/@ton/core@0.63.1'
+_ADMIN_REQUESTS={'npm:@ton/core':(9,False),'npm:@ton/core@0.63.1':(62,True)}
+
+def _admin_sources(q,ctrl,contract):
+    a=contract['stage_a']
+    require(contract['candidate_tree']==TREE and contract['source_manifest_sha256']==MANIFEST and
+            contract['pack_sha256']==SHA and a['deno_version']=='2.9.9' and
+            a['deno_official_zip_sha256']=='96d071a7efe3104f3aab665ea4cfd7be8268a9b0e1ecdb4648b0108da91dd909',
+            'admin runtime binding')
+    v=subprocess.run(['deno','--version'],capture_output=True,check=True,timeout=5)
+    require(v.stdout.splitlines()[0].split()[:2]==[b'deno',b'2.9.9'],'admin Deno version')
+    manifest=(ctrl/'final-tree.tsv').read_bytes()
+    require(digest(manifest)==MANIFEST,'admin source manifest')
+    pins={path:meta.split()[2] for meta,path in
+          (line.split('\t',1) for line in manifest.decode().splitlines())}
+    require(pins[_ADMIN_ENTRY]=='0e6e05c48bcc05a5f8ea0ba311dfe7421d1886a0','admin root blob')
+    def source(path):
+        f=q/path
+        require(f.resolve()==q.resolve()/path and f.is_file(),'admin source path')
+        b=f.read_bytes()
+        require(hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()==pins[path],
+                'admin source bytes')
+        return b.decode().splitlines()
+    lines=source(_ADMIN_ENTRY)
+    require(lines[8]=='import {toNano} from "npm:@ton/core";' and
+            lines[61].strip()=='const {Address}=await import("npm:@ton/core@0.63.1");','admin source imports')
+    helpers={lit:'supabase/functions/'+lit[3:] for line in lines
+             for lit in re.findall(r'from "(\.\./_shared/[a-z0-9-]+\.ts)"',line)}
+    require(len(helpers)==7,'admin shared sources')
+    for path in helpers.values():source(path)
+    return lines,helpers
+
+def _admin_request_edges(d,q,lines,helpers):
+    root=(q/_ADMIN_ENTRY).resolve().as_uri()
+    supa='@supabase/supabase-js@2.118.0'
+    other='npm:'+supa
+    redirects={lit:_ADMIN_NV for lit in _ADMIN_REQUESTS}
+    redirects[other]='npm:/'+supa
+    require(d['roots']==[root] and d['redirects']==redirects and d.get('imports',[])==[] and
+            not d.get('packages'),'admin exact redirects')
+    # Account for all sources and inbound claims, including non-core imports.
+    local={lit:(q/path).resolve().as_uri() for lit,path in helpers.items()}
+    wanted={uri:{} for uri in local.values()}
+    wanted[local['../_shared/v4-cached-rate.ts']]={other:other}
+    wanted[root]={**local,**{lit:lit for lit in redirects}}
+    remaining=set(wanted)|{redirects[other]}
+    evidence={}
+    for mod in d['modules'][:9]:
+        spec=mod['specifier']
+        require(spec in remaining and 'error' not in mod and 'typesDependency' not in mod,'admin source identity')
+        remaining.remove(spec)
+        if spec==redirects[other]:
+            require(mod=={'kind':'npm','specifier':spec,'npmPackage':supa},'admin second package')
+            continue
+        require(mod['kind']=='esm' and 'npmPackage' not in mod and isinstance(mod.get('dependencies',[]),list),
+                'admin local module')
+        pending=wanted[spec].copy()
+        for dep in mod.get('dependencies',[]):
+            lit=dep['specifier']
+            require(lit in pending and set(dep)<={'specifier','code','isDynamic','npmPackage'} and
+                    set(dep['code'])<={'specifier','span'} and dep['code']['specifier']==pending.pop(lit),
+                    'admin exact source code edges')
+            if lit not in _ADMIN_REQUESTS:
+                require(dep.get('isDynamic',False) is False and
+                        (dep.get('npmPackage')==supa if lit==other else 'npmPackage' not in dep),
+                        'admin unrelated edge')
+                continue
+            line,dynamic=_ADMIN_REQUESTS[lit]
+            require(spec==root and dep.get('isDynamic',False) is dynamic and dep['npmPackage']==_ADMIN_CORE,
+                    'admin request identity')
+            span=dep['code']['span']
+            require(set(span)=={'start','end'} and all(set(pos)=={'line','character'} and
+                    type(pos['line']) is int and pos['line']==line-1 and type(pos['character']) is int
+                    for pos in span.values()),'admin request line')
+            start,end=span['start']['character'],span['end']['character']
+            require(0<=start<end<=len(lines[line-1]) and lines[line-1][start:end] in (lit,'"'+lit+'"'),
+                    'admin request span')
+            evidence[lit]={'line':line,'dynamic':dynamic,'raw_edge':dep,'resolved':redirects[lit]}
+        require(not pending,'admin missing source edge')
+    require(not remaining and evidence.keys()==_ADMIN_REQUESTS.keys(),'admin complete request pair')
+    return evidence
+
+def _admin_five_packages(d,q,proposal,contract,ctx,edges,paths):
+    lock,lock_sha=read_graph(proposal)
+    require(lock_sha==ctx['lock_sha256']==contract['stage_a']['scratch_graph_sha256']==
+            '84c276a6bf4a21d788341255191458f8a32f1c74fbebcf1d46221224197fe5fe' and
+            digest((q/'supabase/functions/deno.lock').read_bytes())==lock_sha and lock['version']=='5',
+            'admin frozen trial lock')
+    for key in ('npm:@ton/core@*','npm:@ton/core@0.63.1'):
+        require('@ton/core@'+lock['specifiers'][key]==_ADMIN_CORE,'admin request lock target')
+    policy=ctx['_policy']
+    require(ctx['policy_sha256']==contract['stage_a']['trial_graph_files'][BASE+'edge-07-policy.json']['sha256']
+            and ctx['trial_only'] is True and ctx['official_range_pass'] is False,'admin trial provenance')
+    crypto='@ton/crypto@3.3.0'
+    primitives='@ton/crypto-primitives@2.1.0'
+    expected={_ADMIN_CORE:{crypto},crypto:{primitives,'jssha@3.2.0','tweetnacl@1.0.3'},
+              primitives:{'jssha@3.2.0'},'jssha@3.2.0':set(),'tweetnacl@1.0.3':set()}
+    require(trial07.closure(edges,{_ADMIN_CORE})==set(expected),'admin five package closure')
+    registry='https://registry.npmjs.org/'
+    proofs={}
+    for k,deps in expected.items():
+        name,version=trial07.name(k),trial07.version(k)
+        row=d['npmPackages'][k]; pub=ctx['npm'][k]; approved=policy['npm'][k]
+        require([i for i in edges if trial07.name(i)==name]==[k] and edges[k]==deps and
+                row['name']==name and row['version']==version and sorted(row['dependencies'])==sorted(deps)
+                and 'error' not in row,'admin package identity and edges')
+        require(row['registryUrl']==pub['origin']==approved['origin']==registry and
+                pub['verified_integrity']==approved['integrity']==lock['npm'][k]['integrity'] and
+                pub['manifest_sha256']==pub['files']['package.json']['sha256'],'admin publication evidence')
+        p=paths[k]
+        require(p.is_absolute() and row['localPath']==str(p) and list(paths.values()).count(p)==1 and
+                ctx['_verified_paths'].get(k,str(p))==str(p),'admin physical instance')
+        proofs[k]={'path_sha256':digest(os.fsencode(p)),'files':len(pub['files']),
+                   'manifest_sha256':pub['manifest_sha256'],'integrity':pub['verified_integrity']}
+    # A path hit from an earlier entry cannot exempt even one file here.
+    fresh=dict(ctx,_verified_paths={})
+    trial07.verify_packages(set(expected),paths,fresh)
+    require(fresh['_verified_paths'].keys()==expected.keys(),'admin fresh verification')
+    ctx['_verified_paths'].update(fresh['_verified_paths'])
+    return proofs
+
+def _admin_pair(d,q,proposal,contract,ctx,edges,paths,ordinal,graph_sha256):
+    phase='shape'
+    try:
+        rows=d['modules']
+        leaf={'kind':'npm','specifier':_ADMIN_NV,'npmPackage':_ADMIN_CORE}
+        require(ordinal==10 and type(d['version']) is int and d['version']==1 and
+                len(rows)==11 and rows[9:]==[leaf,leaf],'admin exact leaf pair')
+        # Diagnose original positions before request validation consumes them.
+        # Only row 11 is deferred to the full pair proof below.
+        phase='identity'
+        prefix={}; positions={}; approved=set(edges)
+        for pos,row in enumerate(rows[:10],1):
+            register_graph_module(row,prefix,positions,entry=_ADMIN_ENTRY,entry_number=ordinal,
+                                  graph_sha256=graph_sha256,position=pos,
+                                  module_count=len(rows),approved_npm=approved)
+        phase='source_runtime'
+        lines,helpers=_admin_sources(q,proposal.parent,contract)
+        phase='requests'
+        requests=_admin_request_edges(d,q,lines,helpers)
+        phase='packages'
+        proofs=_admin_five_packages(d,q,proposal,contract,ctx,edges,paths)
+    except (ValueError,TypeError,KeyError,IndexError,AttributeError,OSError,subprocess.SubprocessError):
+        if phase=='identity':raise  # Preserve the registrar's redacted reason and positions.
+        print(json.dumps({'stage':'admin_core_pair','result':'HOLD','phase':phase,
+                          'entry':_ADMIN_ENTRY,'graph_sha256':graph_sha256}),file=sys.stderr,flush=True)
+        # On malformed occurrences retain the original six-way diagnostic too.
+        if phase=='shape' and isinstance(d.get('modules'),list):
+            rejected={}; positions={}
+            for pos,row in enumerate(d['modules'],1):
+                register_graph_module(row,rejected,positions,entry=_ADMIN_ENTRY,entry_number=ordinal,
+                                      graph_sha256=graph_sha256,position=pos,
+                                      module_count=len(d['modules']),approved_npm={_ADMIN_CORE})
+        raise ValueError('admin core pair proof failed: '+phase) from None
+    # Row order does not identify an originating edge. Preserve both records
+    # and both requests independently. Only the traversal view is shared.
+    return rows[:9]+[leaf],{'stage':'admin_core_pair','entry':_ADMIN_ENTRY,'deno':'2.9.9',
+            'graph_sha256':graph_sha256,'raw_count':11,'occurrences':{'10':rows[9],'11':rows[10]},
+            'requests':requests,'packages':proofs}
+
+
 def graph_receipt(q,cache,graphs,proposal,contract,metadata):
     """Offline comparison of 61 actual deno info JSON outputs. Unrecognized format stops."""
     g=json.loads(proposal.read_text()); expected=edge_list(q,contract)
@@ -360,7 +525,10 @@ def graph_receipt(q,cache,graphs,proposal,contract,metadata):
         if ton_here:
             require(edges[TON_RESOLVED_ID]==TON_REQUIRED_EDGES,'actual TON resolved peer/child edge mismatch')
         modules={}; positions={}
-        for position,mod in enumerate(d['modules'],1):
+        traversal=d['modules']; pair=None
+        if entry==_ADMIN_ENTRY:
+            traversal,pair=_admin_pair(d,q,proposal,contract,metadata,edges,package_paths,i+1,graph_sha256)
+        for position,mod in enumerate(traversal,1):
             spec=register_graph_module(mod,modules,positions,entry=entry,entry_number=i+1,
                                        graph_sha256=graph_sha256,position=position,
                                        module_count=len(d['modules']),approved_npm=ids)
@@ -516,6 +684,11 @@ def graph_receipt(q,cache,graphs,proposal,contract,metadata):
             require(jsr_type['resolved'] in visited and jsr_type['npmPackage'].removeprefix('npm:') in seeds & closure,
                     'JSR declaration type target not reached')
             print(json.dumps(dict(jsr_type,stage='jsr_type_edge',result='PASS'),sort_keys=True))
+        if pair is not None:
+            require(len(modules)==10 and visited==code_visited==set(modules) and
+                    _ADMIN_CORE in seeds and set(pair['packages'])<=closure,'admin complete graph reachability')
+            print(json.dumps(dict(pair,result='PASS',traversal_nodes=len(modules),source_edges=len(pair['requests'])),
+                             sort_keys=True),flush=True)
         snapshots.update(ids); reached.update(closure); jsr_reached.update(entry_jsr)
         ton_snapshot.update(ton_here); ton_reached.update(ton_here&closure)
         print(json.dumps({'entry':entry,'npm_snapshot':sorted(ids),'npm_graph_seeds':sorted(seeds),'npm_entry_reachable':sorted(closure),'npm_snapshot_only':sorted(ids-closure),'jsr_entry_reachable':sorted(entry_jsr),'module_count':len(modules),'entry_reachable_module_count':len(visited),'entry_code_reachable_module_count':len(code_visited),'required_original_imports_proven':sorted(found_imports)},separators=(',',':')))

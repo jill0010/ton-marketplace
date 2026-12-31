@@ -122,8 +122,8 @@
   "pack_name": "Freegment-W08-159-R4-Source-Only-REVIEW-ONLY-20261230.zip",
   "pack_sha256": "9edb63c38b287c5374df7ae2564b872c61cf09bd40e1974f061010b059217885",
   "pack_size": 295249,
-  "parent": "619e328b8433ec77b69f063865663444e6e65192",
-  "parent_tree": "6ed0e1a959703fabe1a2239ff371a2406f6d6d92",
+  "parent": "ddcf0244a4149271d36312f36d4afcd62176f1d9",
+  "parent_tree": "9ba83b8a772977927614cef4347cf1bcc0604060",
   "reconstruction": {
     "base_records": 2102,
     "base_tree": "408319be830877803fb52dab6af5b70f5fed74ef",
@@ -206,7 +206,7 @@
   "remote_refs_actual_read": {
     "feature/v4-consolidated": "7c3d4cf8e6bf302850b74924cbd55a72e17f544f",
     "feature/v4-unified": "4d9f496f15821e6bc50c2400d597eaa4d43db569",
-    "work/w08-release-verify-408319be": "619e328b8433ec77b69f063865663444e6e65192"
+    "work/w08-release-verify-408319be": "ddcf0244a4149271d36312f36d4afcd62176f1d9"
   },
   "repository": "jill0010/ton-marketplace",
   "security_review": "REVIEW_REQUIRED",
@@ -214,7 +214,7 @@
   "source_upload": "NOT_AUTHORIZED",
   "stage_a": {
     "added_cost_usd_cap": 0,
-    "batch": "W08-159-R4-STAGE-A-20261231-11",
+    "batch": "W08-159-R4-STAGE-A-20270101-12",
     "business_credentials": 0,
     "deno_official_zip_bytes": 43134427,
     "deno_official_zip_sha256": "96d071a7efe3104f3aab665ea4cfd7be8268a9b0e1ecdb4648b0108da91dd909",
@@ -313,8 +313,8 @@
       },
       ".github/w08-validation/edge-07-policy.json": {
         "bytes": 62599,
-        "git_blob": "bb7483333e731d5ba088f175b9e4d084cda10155",
-        "sha256": "8860ece34870d7922836ad4443f5d70c5a82e054a96ce94839db4c0d36fece08"
+        "git_blob": "e7ca085d69ecbc6d4d3d1eafa30dc8c271a19f53",
+        "sha256": "c34044c9666be16c9fe411045737355bbeaf0178485fa4a43a18bcd3dfa082db"
       },
       ".github/w08-validation/edge-07-trial.lock.json": {
         "bytes": 21644,
@@ -323,8 +323,8 @@
       },
       ".github/w08-validation/edge_07_runtime.py": {
         "bytes": 16283,
-        "git_blob": "3f83f6cf27674a932c63d8646d0245ffa97ccda7",
-        "sha256": "4ca5e5b26d69204e712c8bd311e0ce36a242ad7b9d6420da24b39c5885abc953"
+        "git_blob": "894d7a3ded7f7fc0043515ba2ba697b27be306dd",
+        "sha256": "18864feaa376c9bbfb049c476d1560a810a64c21e6eb9007d4595b74e73ef8cc"
       }
     },
     "trial_only": true
