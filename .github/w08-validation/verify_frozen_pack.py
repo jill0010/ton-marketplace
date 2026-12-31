@@ -37,9 +37,9 @@ def verify(p, contract):
 # Exact one-use batch contract; no embedded self-referential Git hash.
 import os, re, subprocess, urllib.parse
 import edge_07_runtime as trial07
-BATCH='W08-159-R4-STAGE-A-20270101-13'
-PARENT='62d45eda96fc26f6b874a651761c01189ebc8f68'
-PARENT_TREE='dfbeebfd36a6633fa4f39bdbacd17c3270b371e5'
+BATCH='W08-159-R4-STAGE-A-20270101-14'
+PARENT='aa143dcba1658d30a3a5cf1a24e49f3554777db5'
+PARENT_TREE='c944e510442d5f4a6fd26238c660ee7509d27d3c'
 BRANCH='refs/heads/work/w08-release-verify-408319be'
 MARKER='.github/w08-validation/dependency-qualified-run.json'
 BASE='.github/w08-validation/'
@@ -68,10 +68,10 @@ def bind_event(repo, event, environ):
     raw=git(repo,'diff-tree','--no-commit-id','-r','--name-status',PARENT,head)
     changed={MARKER,BASE+'verify_frozen_pack.py',BASE+'source-binding.json','.github/workflows/w08-source-dependency-qualification.yml',BASE+'edge-07-policy.json',BASE+'edge_07_runtime.py'}
     expected_changes={'M\t'+p for p in changed}
-    require(set(raw.splitlines())==expected_changes and len(raw.splitlines())==len(expected_changes),'exact batch 13 modifications; unchanged source ZIP, trial lock, fixtures and dependency graph')
+    require(set(raw.splitlines())==expected_changes and len(raw.splitlines())==len(expected_changes),'exact batch 14 modifications; unchanged source ZIP, trial lock, fixtures and dependency graph')
     marker=json.loads((repo/MARKER).read_text())
     require(marker.get('batch')==BATCH and marker.get('parent')==PARENT and marker.get('candidate_tree')==TREE,'marker identity')
-    require(marker.get('operation')=='single-stage-a-edge-compatibility-trial-13' and set(marker.get('files',{}))==PATHS-{MARKER},'marker scope')
+    require(marker.get('operation')=='single-stage-a-edge-compatibility-trial-14' and set(marker.get('files',{}))==PATHS-{MARKER},'marker scope')
     for p in PATHS:
         f=repo/p
         row=git(repo,'ls-tree','HEAD','--',p)
@@ -686,20 +686,185 @@ def _admin_pair(d,q,proposal,contract,ctx,edges,paths,ordinal,graph_sha256):
             'requests':requests,'packages':proofs}
 
 
+_ORDER_ENTRY='supabase/functions/create-manual-product-order/index.ts'
+_ORDER_SUPA='@supabase/supabase-js@2.118.0'
+
+def _order_sources(q,ctrl,contract):
+    a=contract['stage_a']
+    require(contract['candidate_tree']==TREE and contract['source_manifest_sha256']==MANIFEST and
+            contract['pack_sha256']==SHA and a['edge_entrypoints'][16]==_ORDER_ENTRY and
+            a['deno_version']=='2.9.9' and a['deno_official_zip_sha256']==
+            '96d071a7efe3104f3aab665ea4cfd7be8268a9b0e1ecdb4648b0108da91dd909','order runtime binding')
+    version=subprocess.run(['deno','--version'],capture_output=True,check=True,timeout=5)
+    require(version.stdout.splitlines()[0].split()[:2]==[b'deno',b'2.9.9'],'order Deno runtime')
+    data=(ctrl/'final-tree.tsv').read_bytes()
+    require(digest(data)==MANIFEST,'order frozen manifest')
+    pins={path:meta for meta,path in (line.split('\t',1) for line in data.decode().splitlines())}
+    sources={}
+    for role,blob in [('index.ts','fc90de89cb942fcd779f7d0347d2bad0f7b27e2f'),
+                      ('shared/auth.ts','bf087d355c314d04f8934352364fb9dec475ba4a'),
+                      ('shared/ton-address.ts','9e33c6bd882af50ea4bccf7eb15f9aa21fba2713')]:
+        path=Path(_ORDER_ENTRY).parent/role
+        f=q/path
+        require(pins[path.as_posix()]=='100644 blob '+blob and f.resolve()==q.resolve()/path and
+                f.is_file(),'order source identity')
+        b=f.read_bytes()
+        require(hashlib.sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()==blob,'order source bytes')
+        sources[role]=(f.resolve().as_uri(),b.decode().splitlines(),len(b))
+    return sources
+
+def _order_requests(d,sources,trace):
+    # All spans include both quotes. The local targets must be reached through
+    # these code edges, never through a type edge, an alias or a second root.
+    root,auth,address='index.ts','shared/auth.ts','shared/ton-address.ts'
+    supa='npm:'+_ORDER_SUPA
+    redirects={'npm:@ton/core':_ADMIN_NV,'npm:@ton/core@0.63.1':_ADMIN_NV,supa:'npm:/'+_ORDER_SUPA}
+    trace['phase']='headers'
+    require(d['roots']==[sources[root][0]] and d['redirects']==redirects and d.get('imports',[])==[]
+            and set(d)<={'version','roots','modules','imports','packages','redirects','npmPackages'},
+            'order direct redirects')
+    # (literal, one-based line, zero-based start, local target or None)
+    expected={root:[(supa,1,29,None),('npm:@ton/core',2,24,None),('./shared/auth.ts',3,43,auth)],
+              auth:[(supa,1,29,None),('./ton-address.ts',2,36,address)],
+              address:[('npm:@ton/core@0.63.1',1,24,None)]}
+    roles={uri:role for role,(uri,_,_) in sources.items()}
+    pending=set(roles)|{redirects[supa]}
+    paths={root:[root]}
+    links={}; requests={}
+    for pos,row in enumerate(d['modules'][:4],1):
+        trace.update(phase='source_module',module_position_1based=pos,dependency_position_1based=None)
+        uri=row['specifier']
+        require(uri in pending,'order source set')
+        pending.remove(uri)
+        if uri==redirects[supa]:
+            require(row=={'kind':'npm','specifier':uri,'npmPackage':_ORDER_SUPA},'order Supabase leaf')
+            continue
+        role=roles[uri]
+        _,lines,size=sources[role]
+        trace['source']=role
+        require(row['kind']=='esm' and set(row)<={'kind','specifier','dependencies','mediaType','size','local'}
+                and ('local' not in row or row['local']==urllib.parse.unquote(urllib.parse.urlsplit(uri).path))
+                and ('size' not in row or type(row['size']) is int and row['size']==size)
+                and row.get('mediaType','TypeScript')=='TypeScript' and type(row['dependencies']) is list,
+                'order source module')
+        wanted={lit:(line,start,target) for lit,line,start,target in expected[role]}
+        for n,dep in enumerate(row['dependencies'],1):
+            trace.update(phase='literal',dependency_position_1based=n)
+            lit=dep['specifier']
+            require(lit in wanted,'order unexpected or repeated edge')
+            line,start,target=wanted.pop(lit)
+            end=start+len(lit)+2
+            trace.update(phase='static_code',line=line)
+            require(set(dep)<={'specifier','code','npmPackage','isDynamic'} and
+                    dep.get('isDynamic',False) is False and set(dep['code'])=={'specifier','span'} and
+                    dep['code']['specifier']==(sources[target][0] if target else lit),'order static edge')
+            trace['phase']='source_span'
+            span=dep['code']['span']
+            require(lines[line-1][start:end]=='"'+lit+'"' and set(span)=={'start','end'} and
+                    all(type(span[k]) is dict and span[k]=={'line':line-1,'character':col} and
+                        all(type(x) is int for x in span[k].values())
+                        for k,col in [('start',start),('end',end)]),'order source position')
+            trace['phase']='target'
+            if target:
+                require('npmPackage' not in dep,'order local package claim')
+                links[role]=target
+            elif lit==supa:
+                require(dep['npmPackage']==_ORDER_SUPA,'order Supabase peer')
+            else:
+                require(dep['npmPackage']==_ADMIN_CORE,'order core peer')
+                requests[lit]={'source':role,'line':line,'dynamic':False,'raw_edge':dep,
+                               'resolved':redirects[lit],'module_position':pos,'dependency_position':n}
+            trace.pop('line')
+        trace.update(phase='missing_edge',dependency_position_1based=None)
+        require(not wanted,'order missing source edge')
+        trace.pop('source')
+    trace.update(phase='code_paths',module_position_1based=None)
+    require(not pending and links=={root:auth,auth:address} and requests.keys()==_ADMIN_REQUESTS.keys(),
+            'order complete sources')
+    for origin in (root,auth):
+        paths[links[origin]]=paths[origin]+[links[origin]]
+    for req in requests.values():req['code_path']=paths[req['source']]
+    return requests
+
+def _order_pair(d,q,proposal,contract,ctx,edges,paths,ordinal,graph_sha256):
+    # Only the last two rows may share a traversal node. No request is
+    # attributed to a leaf based on its order in Deno's serialized graph.
+    trace={'phase':'shape'}
+    try:
+        rows=d['modules']
+        leaf={'kind':'npm','specifier':_ADMIN_NV,'npmPackage':_ADMIN_CORE}
+        require(ordinal==17 and type(d['version']) is int and d['version']==1 and
+                len(rows)==6 and rows[4:]==[leaf,leaf],'order exact leaf pair')
+        trace['phase']='identity'
+        prefix={}; positions={}
+        for pos,row in enumerate(rows[:5],1):
+            register_graph_module(row,prefix,positions,entry=_ORDER_ENTRY,entry_number=ordinal,
+                                  graph_sha256=graph_sha256,position=pos,module_count=6,approved_npm=set(edges))
+        trace['phase']='source_runtime'
+        sources=_order_sources(q,proposal.parent,contract)
+        trace['phase']='packages'
+        require(d['packages']==_admin_jsr_prefill(proposal,contract,ctx,{}) and
+                ctx['_policy']['batch']==contract['stage_a']['batch']==BATCH,'order JSR prefill')
+        requests=_order_requests(d,sources,trace)
+        trace['phase']='closure'
+        lock,_=read_graph(proposal)
+        trial07.lock_consistency(ctx['_policy'],lock)
+        require(lock['specifiers']['npm:'+_ORDER_SUPA]=='2.118.0','order Supabase lock')
+        closure=trial07.closure(edges,{_ADMIN_CORE,_ORDER_SUPA})
+        require(len(closure)==14,'order closure size')
+        trace['phase']='instances'
+        for k in sorted(closure):
+            p=paths[k]
+            row=d['npmPackages'][k]
+            require(row['localPath']==str(p)==ctx['_verified_paths'][k] and p.is_absolute() and
+                    p.resolve()==p and list(paths.values()).count(p)==1 and
+                    (row['name'],row['version'])==(trial07.name(k),trial07.version(k)) and
+                    row['registryUrl']==ctx['npm'][k]['origin']==ctx['_policy']['npm'][k]['origin']
+                    =='https://registry.npmjs.org/' and 'error' not in row and
+                    ctx['npm'][k]['verified_integrity']==lock['npm'][k]['integrity'] and
+                    edges[k]==set(ctx['_policy']['npm'][k]['edges']),'order single instance')
+        trace['phase']='five_files'
+        proofs=_admin_five_packages(d,q,proposal,contract,ctx,edges,paths)
+        trace['phase']='remaining_files'
+        trial07.verify_packages(closure-set(proofs),paths,dict(ctx,_verified_paths={}))
+    except (ValueError,TypeError,KeyError,IndexError,AttributeError,OSError,subprocess.SubprocessError) as error:
+        if trace['phase']=='identity':raise
+        if trace['phase']=='shape' and isinstance(d.get('modules'),list):
+            rejected={}; positions={}
+            for pos,row in enumerate(d['modules'],1):
+                register_graph_module(row,rejected,positions,entry=_ORDER_ENTRY,entry_number=ordinal,
+                                      graph_sha256=graph_sha256,position=pos,module_count=len(d['modules']),
+                                      approved_npm={_ADMIN_CORE})
+        print(json.dumps(dict(trace,stage='order_core_pair',result='HOLD',entry=_ORDER_ENTRY,
+                              graph_sha256=graph_sha256,occurrence_positions=[5,6],
+                              error=type(error).__name__)),file=sys.stderr,flush=True)
+        raise ValueError('order core pair proof failed: '+trace['phase']) from None
+    return rows[:5],{'stage':'order_core_pair','entry':_ORDER_ENTRY,'deno':'2.9.9',
+                     'graph_sha256':graph_sha256,'raw_count':6,'occurrences':{'5':rows[4],'6':rows[5]},
+                     'requests':requests,'packages':proofs,'closure':sorted(closure)}
+
+
 def graph_receipt(q,cache,graphs,proposal,contract,metadata):
     """Offline comparison of 61 actual deno info JSON outputs. Unrecognized format stops."""
     g=json.loads(proposal.read_text()); expected=edge_list(q,contract)
     snapshots=set(); reached=set(); jsr_reached=set(); ton_snapshot=set(); ton_reached=set(); ton_entries_proven=set()
     for i,entry in enumerate(expected):
-        d,graph_sha256=read_graph(graphs/f'{i:02d}.json')
-        # 2.9.9 version 1 serializes Resolution under singular "type". Only
-        # the legacy unversioned reader uses "types". Neither is a code edge.
-        v1='version' in d
-        if v1:require(type(d['version']) is int and d['version']==1,'unexpected Deno info schema')
-        type_key='type' if v1 else 'types'
-        require(isinstance(d.get('npmPackages',{}),dict) and isinstance(d.get('modules'),list),'unsupported deno info format')
-        require(d.get('roots')==[(q/entry).resolve().as_uri()],'graph root mismatch')
-        edges,package_paths=trial07.check_snapshot(d,q,cache,metadata)
+        try:
+            graph_sha256=None
+            d,graph_sha256=read_graph(graphs/f'{i:02d}.json')
+            # 2.9.9 version 1 serializes Resolution under singular "type". Only
+            # the legacy unversioned reader uses "types". Neither is a code edge.
+            v1='version' in d
+            if v1:require(type(d['version']) is int and d['version']==1,'unexpected Deno info schema')
+            type_key='type' if v1 else 'types'
+            require(isinstance(d.get('npmPackages',{}),dict) and isinstance(d.get('modules'),list),'unsupported deno info format')
+            require(d.get('roots')==[(q/entry).resolve().as_uri()],'graph root mismatch')
+            edges,package_paths=trial07.check_snapshot(d,q,cache,metadata)
+        except (ValueError,TypeError,KeyError,AttributeError,OSError) as error:
+            if entry!=_ORDER_ENTRY:raise
+            print(json.dumps(dict(stage='order_core_pair',entry=entry,result='HOLD',phase='snapshot',
+                                  graph_sha256=graph_sha256,error=type(error).__name__)),file=sys.stderr,flush=True)
+            raise ValueError('order graph snapshot rejected') from None
         ids=set(edges); ton_here={k for k in ids if k==TON_RESOLVED_ID}; module_jsr={}
         require(ids<=set(g['npm']),'actual npm resolution outside proposal')
         if ton_here:
@@ -708,6 +873,8 @@ def graph_receipt(q,cache,graphs,proposal,contract,metadata):
         traversal=d['modules']; pair=None
         if entry==_ADMIN_ENTRY:
             traversal,pair=_admin_pair(d,q,proposal,contract,metadata,edges,package_paths,i+1,graph_sha256)
+        elif entry==_ORDER_ENTRY:
+            traversal,pair=_order_pair(d,q,proposal,contract,metadata,edges,package_paths,i+1,graph_sha256)
         for position,mod in enumerate(traversal,1):
             spec=register_graph_module(mod,modules,positions,entry=entry,entry_number=i+1,
                                        graph_sha256=graph_sha256,position=position,
@@ -864,7 +1031,13 @@ def graph_receipt(q,cache,graphs,proposal,contract,metadata):
             require(jsr_type['resolved'] in visited and jsr_type['npmPackage'].removeprefix('npm:') in seeds & closure,
                     'JSR declaration type target not reached')
             print(json.dumps(dict(jsr_type,stage='jsr_type_edge',result='PASS'),sort_keys=True))
-        if pair is not None:
+        if entry==_ORDER_ENTRY:
+            require(len(modules)==5 and visited==code_visited==set(modules) and not entry_jsr and
+                    seeds=={_ADMIN_CORE,_ORDER_SUPA} and sorted(closure)==pair['closure'] and
+                    len(pair['requests'])==2 and set(pair['packages'])<=closure,'order code reachability')
+            print(json.dumps(dict(pair,result='PASS',traversal_nodes=5,source_edges=2),
+                             sort_keys=True),flush=True)
+        elif pair is not None:
             require(len(modules)==10 and visited==code_visited==set(modules) and
                     _ADMIN_CORE in seeds and set(pair['packages'])<=closure,'admin complete graph reachability')
             print(json.dumps(dict(pair,result='PASS',traversal_nodes=len(modules),source_edges=len(pair['requests'])),

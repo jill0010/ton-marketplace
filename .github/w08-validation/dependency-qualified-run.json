@@ -1,5 +1,5 @@
 {
-  "batch": "W08-159-R4-STAGE-A-20270101-13",
+  "batch": "W08-159-R4-STAGE-A-20270101-14",
   "candidate_tree": "21b8568cdadf395d737710c8e0e98d7746c75c07",
   "files": {
     ".github/w08-validation/edge-07-deno.json": {
@@ -19,8 +19,8 @@
     },
     ".github/w08-validation/edge-07-policy.json": {
       "bytes": 62599,
-      "git_blob": "256543d5ba2a01902ca4f8e6b006f000f03666d2",
-      "sha256": "14f6653509e82e6f354ee55c6a00fb2b36be5e1d28847c3c3eebb7eef5ebd1e1"
+      "git_blob": "e3b2fc344c14114fa7c8531608d0afac5d857ab0",
+      "sha256": "5c6535362d5b7eb2cf6153ff3787797175ff2677f23bd526f79787d24d400d08"
     },
     ".github/w08-validation/edge-07-trial.lock.json": {
       "bytes": 21644,
@@ -34,13 +34,13 @@
     },
     ".github/w08-validation/edge_07_runtime.py": {
       "bytes": 16283,
-      "git_blob": "4e3be0ccd7b757f0565b5df416dbb672b4cf616f",
-      "sha256": "ae042e6a5ce89980c94e8f9b857e44cc9b2bc1c536433d12a7a5ba41051627d3"
+      "git_blob": "f80fcbb23162414924c059bd91d4fa7ff68a9d87",
+      "sha256": "378cb2f8e9f573395d71141737dfb549b1aa327e0fd57901c95d468d31bf78ff"
     },
     ".github/w08-validation/source-binding.json": {
       "bytes": 16286,
-      "git_blob": "259e9631a57620c8e9d23440a44e721e82e61a13",
-      "sha256": "4495ec5b96b019bd24cf135e189bcd85de92c8d3b3375501e18e52be6f616cba"
+      "git_blob": "e56cf21b93629ef7d22679e6b517c6df2418c373",
+      "sha256": "982aa9580bb213614f23fcbc7c7467bcb9da14b9819311dd706c1a8a21047393"
     },
     ".github/w08-validation/source/Freegment-W08-159-R4-Source-Only-REVIEW-ONLY-20261230.zip": {
       "bytes": 295249,
@@ -48,16 +48,16 @@
       "sha256": "9edb63c38b287c5374df7ae2564b872c61cf09bd40e1974f061010b059217885"
     },
     ".github/w08-validation/verify_frozen_pack.py": {
-      "bytes": 73198,
-      "git_blob": "9aa64293f42645cfe89a80838eced8d1b114c605",
-      "sha256": "ee6c66a36d502e6e564cca0237a89816a36589206791f3b403f22aa2b0a70749"
+      "bytes": 84109,
+      "git_blob": "f632720bdd712c32cb3ca8ac1f377345589ef097",
+      "sha256": "8c7aae33799d010866dd0b3d3027e74f773677eae8f0f322571b2dd1d7d6a052"
     },
     ".github/workflows/w08-source-dependency-qualification.yml": {
       "bytes": 28034,
-      "git_blob": "3d2a010e34015e7e8f4b79f5fe994fbe0d48c7c7",
-      "sha256": "11ae8ce366039f9744942fad74d2ceb01674b493cb0f462d3a0955a1a2a594a7"
+      "git_blob": "a04a1c120ee853629845a19a43f69accacdba21f",
+      "sha256": "c0b04fb5e89935fda69ddf2dd96f559e17b5fd3f44c19bbe74afc9b155b1e567"
     }
   },
-  "operation": "single-stage-a-edge-compatibility-trial-13",
-  "parent": "62d45eda96fc26f6b874a651761c01189ebc8f68"
+  "operation": "single-stage-a-edge-compatibility-trial-14",
+  "parent": "aa143dcba1658d30a3a5cf1a24e49f3554777db5"
 }
