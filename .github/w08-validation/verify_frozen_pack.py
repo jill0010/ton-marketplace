@@ -37,9 +37,9 @@ def verify(p, contract):
 # Exact one-use batch contract; no embedded self-referential Git hash.
 import os, re, subprocess, urllib.parse
 import edge_07_runtime as trial07
-BATCH='W08-159-R4-STAGE-A-20261230-09'
-PARENT='3df3386de98141412abab8305856e8700c654764'
-PARENT_TREE='7105d2865cf6bad2a9915bda92fc65de587a3aba'
+BATCH='W08-159-R4-STAGE-A-20261231-10'
+PARENT='de698877d9bdb2a784348fa57180c499d288df4e'
+PARENT_TREE='1ce8183b9c771ee6512d1998f738c7a04c1d3239'
 BRANCH='refs/heads/work/w08-release-verify-408319be'
 MARKER='.github/w08-validation/dependency-qualified-run.json'
 BASE='.github/w08-validation/'
@@ -68,10 +68,10 @@ def bind_event(repo, event, environ):
     raw=git(repo,'diff-tree','--no-commit-id','-r','--name-status',PARENT,head)
     changed={MARKER,BASE+'verify_frozen_pack.py',BASE+'source-binding.json','.github/workflows/w08-source-dependency-qualification.yml',BASE+'edge-07-policy.json',BASE+'edge_07_runtime.py'}
     expected_changes={'M\t'+p for p in changed}
-    require(set(raw.splitlines())==expected_changes and len(raw.splitlines())==len(expected_changes),'exact batch 09 modifications; unchanged source ZIP, trial lock, fixtures and dependency graph')
+    require(set(raw.splitlines())==expected_changes and len(raw.splitlines())==len(expected_changes),'exact batch 10 modifications; unchanged source ZIP, trial lock, fixtures and dependency graph')
     marker=json.loads((repo/MARKER).read_text())
     require(marker.get('batch')==BATCH and marker.get('parent')==PARENT and marker.get('candidate_tree')==TREE,'marker identity')
-    require(marker.get('operation')=='single-stage-a-edge-compatibility-trial-09' and set(marker.get('files',{}))==PATHS-{MARKER},'marker scope')
+    require(marker.get('operation')=='single-stage-a-edge-compatibility-trial-10' and set(marker.get('files',{}))==PATHS-{MARKER},'marker scope')
     for p in PATHS:
         f=repo/p
         row=git(repo,'ls-tree','HEAD','--',p)
@@ -266,10 +266,19 @@ def entry_required_imports(entry):
 
 def graph_receipt(q,cache,graphs,proposal,contract,metadata):
     """Offline comparison of 61 actual deno info JSON outputs. Unrecognized format stops."""
+    def unique_fields(pairs):
+        obj=dict(pairs)
+        require(len(obj)==len(pairs),'duplicate graph JSON field')
+        return obj
     g=json.loads(proposal.read_text()); expected=edge_list(q,contract)
     snapshots=set(); reached=set(); jsr_reached=set(); ton_snapshot=set(); ton_reached=set(); ton_entries_proven=set()
     for i,entry in enumerate(expected):
-        d=json.loads((graphs/f'{i:02d}.json').read_text())
+        d=json.loads((graphs/f'{i:02d}.json').read_text(),object_pairs_hook=unique_fields)
+        # 2.9.9 version 1 serializes Resolution under singular "type". Only
+        # the legacy unversioned reader uses "types". Neither is a code edge.
+        v1='version' in d
+        if v1:require(type(d['version']) is int and d['version']==1,'unexpected Deno info schema')
+        type_key='type' if v1 else 'types'
         require(isinstance(d.get('npmPackages',{}),dict) and isinstance(d.get('modules'),list),'unsupported deno info format')
         require(d.get('roots')==[(q/entry).resolve().as_uri()],'graph root mismatch')
         edges,package_paths=trial07.check_snapshot(d,q,cache,metadata)
@@ -308,8 +317,53 @@ def graph_receipt(q,cache,graphs,proposal,contract,metadata):
             return spec
         def targets(resolution):
             if resolution is None: return []
-            require(isinstance(resolution,dict) and isinstance(resolution.get('specifier'),str) and not resolution.get('error'),'unsupported or failed graph edge')
+            require(isinstance(resolution,dict) and isinstance(resolution.get('specifier'),str) and
+                    resolution['specifier'] and 'error' not in resolution,'unsupported or failed graph edge')
             return [resolution['specifier']]
+        def type_target(resolution):
+            require(isinstance(resolution,dict) and set(resolution)<={'specifier','span','resolutionMode'},
+                    'unsupported or failed type resolution')
+            target=resolve(targets(resolution)[0])
+            require('error' not in modules[target],'failed type target')
+            return target
+        # Check all reported type resolutions, without seeding unreachable
+        # modules. A package claim must agree with the corresponding module.
+        jsr_type=None
+        for spec,mod in modules.items():
+            deps=mod.get('dependencies',[])
+            require(isinstance(deps,list),'unsupported module edges')
+            declaration=v1 and spec in module_jsr and '_policy' in metadata
+            if declaration:require(len(deps)==1,'required JSR declaration type dependency')
+            seen_literals=set()
+            for dep in deps:
+                require(isinstance(dep,dict),'unsupported module dependency')
+                if not declaration and not {'type','types','npmPackage'}.intersection(dep):continue
+                require(set(dep)<={'specifier','code',type_key,'npmPackage','isDynamic','assertionType','phase'},
+                        'unknown or ambiguous dependency fields')
+                literal=dep.get('specifier')
+                require(isinstance(literal,str) and literal and literal not in seen_literals,'missing or duplicate dependency literal')
+                seen_literals.add(literal)
+                require('code' not in dep or dep['code'] is not None,'missing code resolution')
+                if declaration:
+                    require(literal=='npm:openai@^4.52.5' and g['specifiers'].get(literal)=='4.104.0' and
+                            'code' not in dep and type_key in dep,'JSR declaration requires the locked type-only import')
+                if type_key in dep:
+                    target=type_target(dep[type_key])
+                    actual=modules[target]
+                    if 'npmPackage' in dep or literal.startswith('npm:'):
+                        pkg=dep.get('npmPackage')
+                        require(isinstance(pkg,str) and pkg.removeprefix('npm:') in ids and actual.get('kind')=='npm' and
+                                actual.get('npmPackage','').removeprefix('npm:')==pkg.removeprefix('npm:'),
+                                'type edge npm identity mismatch')
+                    if declaration:
+                        require(target=='npm:/openai@4.104.0' and dep[type_key]['specifier'] in (literal,target)
+                                and actual['npmPackage'].removeprefix('npm:')=='openai@4.104.0','JSR type target mismatch')
+                        jsr_type={'source':spec,'literal':literal,'key':type_key,'raw':dep[type_key]['specifier'],
+                                  'resolved':target,'npmPackage':actual['npmPackage']}
+            if 'typesDependency' in mod:
+                td=mod['typesDependency']
+                require(isinstance(td,dict) and 'dependency' in td and set(td)<={'specifier','dependency'},'unsupported module type dependency')
+                type_target(td['dependency'])
         # The original source anchor must be reachable from its root through
         # code edges alone. Types may still contribute to the wider dependency
         # receipt, but cannot establish business execution reachability.
@@ -343,7 +397,7 @@ def graph_receipt(q,cache,graphs,proposal,contract,metadata):
             require(isinstance(dependencies,list),'unsupported module edges')
             for dep in dependencies:
                 require(isinstance(dep,dict),'unsupported module dependency')
-                outgoing=targets(dep.get('code'))+targets(dep.get('types'))
+                outgoing=targets(dep.get('code'))+targets(dep.get(type_key))
                 pending.extend(outgoing)
                 if spec in required_by_module and dep.get('specifier') in required_by_module[spec]:
                     triple=required_by_module[spec][dep['specifier']]
@@ -368,7 +422,7 @@ def graph_receipt(q,cache,graphs,proposal,contract,metadata):
                     pkg=dep['npmPackage']
                     require(isinstance(pkg,str) and pkg.removeprefix('npm:') in ids and bool(outgoing),'npm dependency lacks resolved graph edge')
                     pk=pkg.removeprefix('npm:')
-                    require(any(modules[resolve(t)].get('kind')=='npm' and modules[resolve(t)].get('npmPackage','').removeprefix('npm:')==pk for t in outgoing),'npm dependency identity disagrees with resolved module')
+                    require(all(modules[resolve(t)].get('kind')=='npm' and modules[resolve(t)].get('npmPackage','').removeprefix('npm:')==pk for t in outgoing),'npm dependency identity disagrees with resolved module')
                     seeds.add(pk)
             if 'typesDependency' in mod:
                 td=mod['typesDependency']
@@ -386,6 +440,10 @@ def graph_receipt(q,cache,graphs,proposal,contract,metadata):
                     edges[TON_RESOLVED_ID]&{'zod@4.6.6'}=={'zod@4.6.6'} and
                     'zod@4.6.6' in closure,'entry TON/Zod relation absent: '+entry)
             ton_entries_proven.add(entry)
+        if jsr_type and jsr_type['source'] in visited:
+            require(jsr_type['resolved'] in visited and jsr_type['npmPackage'].removeprefix('npm:') in seeds & closure,
+                    'JSR declaration type target not reached')
+            print(json.dumps(dict(jsr_type,stage='jsr_type_edge',result='PASS'),sort_keys=True))
         snapshots.update(ids); reached.update(closure); jsr_reached.update(entry_jsr)
         ton_snapshot.update(ton_here); ton_reached.update(ton_here&closure)
         print(json.dumps({'entry':entry,'npm_snapshot':sorted(ids),'npm_graph_seeds':sorted(seeds),'npm_entry_reachable':sorted(closure),'npm_snapshot_only':sorted(ids-closure),'jsr_entry_reachable':sorted(entry_jsr),'module_count':len(modules),'entry_reachable_module_count':len(visited),'entry_code_reachable_module_count':len(code_visited),'required_original_imports_proven':sorted(found_imports)},separators=(',',':')))
