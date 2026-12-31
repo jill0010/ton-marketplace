@@ -37,9 +37,9 @@ def verify(p, contract):
 # Exact one-use batch contract; no embedded self-referential Git hash.
 import os, re, subprocess, urllib.parse
 import edge_07_runtime as trial07
-BATCH='W08-159-R4-STAGE-A-20270101-12'
-PARENT='ddcf0244a4149271d36312f36d4afcd62176f1d9'
-PARENT_TREE='9ba83b8a772977927614cef4347cf1bcc0604060'
+BATCH='W08-159-R4-STAGE-A-20270101-13'
+PARENT='62d45eda96fc26f6b874a651761c01189ebc8f68'
+PARENT_TREE='dfbeebfd36a6633fa4f39bdbacd17c3270b371e5'
 BRANCH='refs/heads/work/w08-release-verify-408319be'
 MARKER='.github/w08-validation/dependency-qualified-run.json'
 BASE='.github/w08-validation/'
@@ -68,10 +68,10 @@ def bind_event(repo, event, environ):
     raw=git(repo,'diff-tree','--no-commit-id','-r','--name-status',PARENT,head)
     changed={MARKER,BASE+'verify_frozen_pack.py',BASE+'source-binding.json','.github/workflows/w08-source-dependency-qualification.yml',BASE+'edge-07-policy.json',BASE+'edge_07_runtime.py'}
     expected_changes={'M\t'+p for p in changed}
-    require(set(raw.splitlines())==expected_changes and len(raw.splitlines())==len(expected_changes),'exact batch 12 modifications; unchanged source ZIP, trial lock, fixtures and dependency graph')
+    require(set(raw.splitlines())==expected_changes and len(raw.splitlines())==len(expected_changes),'exact batch 13 modifications; unchanged source ZIP, trial lock, fixtures and dependency graph')
     marker=json.loads((repo/MARKER).read_text())
     require(marker.get('batch')==BATCH and marker.get('parent')==PARENT and marker.get('candidate_tree')==TREE,'marker identity')
-    require(marker.get('operation')=='single-stage-a-edge-compatibility-trial-12' and set(marker.get('files',{}))==PATHS-{MARKER},'marker scope')
+    require(marker.get('operation')=='single-stage-a-edge-compatibility-trial-13' and set(marker.get('files',{}))==PATHS-{MARKER},'marker scope')
     for p in PATHS:
         f=repo/p
         row=git(repo,'ls-tree','HEAD','--',p)
@@ -377,54 +377,225 @@ def _admin_sources(q,ctrl,contract):
     for path in helpers.values():source(path)
     return lines,helpers
 
-def _admin_request_edges(d,q,lines,helpers):
+# Numbers are the eleven original request assertions, in evaluation order.
+# Keep untrusted values out of the report, including exception text and keys.
+_REQUEST_LINES=(386,397,400,402,407,411,416,419,423,426,427)
+_REQUEST_ABSENT=object()
+
+def _request_failure(trace,error):
+    errors=((ValueError,'VALUE_ERROR'),(TypeError,'TYPE_ERROR'),(KeyError,'KEY_ERROR'),
+            (IndexError,'INDEX_ERROR'),(AttributeError,'ATTRIBUTE_ERROR'),(OSError,'OS_ERROR'),
+            (subprocess.SubprocessError,'SUBPROCESS_ERROR'))
+    out=dict(trace)
+    out['matched']=False if isinstance(error,ValueError) and trace['reason']!='EXCEPTION' else None
+    out['exception']=next((name for cls,name in errors if isinstance(error,cls)),'OTHER')
+    return out
+
+def _admin_jsr_prefill(proposal,contract,ctx,trace):
+    # Deno v1 serializes lock metadata even for an entry with no JSR edges.
+    # Derive it only from the pinned trial inputs, never from the reported graph.
+    trace['reason']='LOCK_IDENTITY'
+    stage=contract['stage_a']
+    pins=stage['trial_graph_files']
+    lock,lock_sha=read_graph(proposal)
+    require(lock_sha==ctx['lock_sha256']==stage['scratch_graph_sha256']==
+            pins[BASE+'edge-07-trial.lock.json']['sha256']==
+            '84c276a6bf4a21d788341255191458f8a32f1c74fbebcf1d46221224197fe5fe' and
+            lock['version']=='5','admin JSR trial lock')
+    specs={k:v for k,v in lock['specifiers'].items() if k.startswith('jsr:')}
+    require(specs=={'jsr:@supabase/functions-js@*':'2.120.1'},'admin JSR specifier')
+    request,version=next(iter(specs.items()))
+    key=request[4:]
+    target=key.rsplit('@',1)[0]+'@'+version
+    trace['reason']='POLICY_IDENTITY'
+    policy,policy_sha=read_graph(proposal.parent/'edge-07-policy.json')
+    require(policy_sha==ctx['policy_sha256']==pins[BASE+'edge-07-policy.json']['sha256'] and
+            ctx['_policy']==policy and ctx['trial_only'] is True and ctx['official_range_pass'] is False
+            and policy['jsr']==lock['jsr'] and set(lock['jsr'])=={target},'admin JSR policy')
+    trace['reason']='JSR_IDENTITY'
+    require(type(ctx['jsr']) is dict and set(ctx['jsr'])=={target},'admin JSR receipt')
+    evidence=ctx['jsr'][target]
+    trace['reason']='JSR_ORIGIN'
+    require(evidence['origin']=='https://jsr.io/','admin JSR origin')
+    trace['reason']='JSR_INTEGRITY'
+    require(evidence['metadata_sha256']==lock['jsr'][target]['integrity'] and
+            type(evidence['manifest']) is dict,'admin JSR metadata')
+    return {key:target}
+
+def _admin_request_edges(d,q,lines,helpers,trace=None,*,proposal,contract,ctx):
+    if trace is None:trace={}
+    absent=_REQUEST_ABSENT
+    kinds={dict:'object',list:'array',str:'string',bool:'boolean',int:'integer',float:'number',
+           type(None):'null',set:'set'}
+    top={k:'NOT_EVALUATED' for k in ('roots','redirects','imports','packages')}
+    trace.update(top=top,assertion=1,baseline_line=_REQUEST_LINES[0],field='root_uri',
+                 reason='EXCEPTION',module_position_1based=None,dependency_position_1based=None,
+                 module_role=None,edge_role=None,expected_source_line=None,previous_position_1based=None,
+                 frozen_jsr_equal=None,frozen_jsr_key_present=None,frozen_jsr_target_equal=None)
+    def watch(n,field,value,kind,reason='VALUE',count=None):
+        # Observe only the operand being evaluated. Return it unchanged, even
+        # for a wrong type. Only the original checks below decide admission.
+        present=value is not absent
+        size=len(value) if type(value) in (dict,list,set) else None
+        if not present:reason='MISSING'
+        elif kind and type(value) is not kind:reason='TYPE'
+        elif count is not None and size!=count:reason='COUNT'
+        offset=(n==4 and field=='dependencies' or n==5 and field.startswith('code') or
+                n==6 and field!='isDynamic' or n==8 and field.endswith(('.line','.character')))
+        trace.update(assertion=n,baseline_line=_REQUEST_LINES[n-1]+int(offset),field=field,reason=reason,
+                     present=present,expected_type=kinds.get(kind,'absent'),
+                     actual_type=kinds.get(type(value),'other') if present else 'absent',
+                     expected_count=count,actual_count=min(size,10000) if size is not None else None)
+        return value
+    def exact_fields(field,value,keys):
+        # Only count known missing/extra fields on this one object. No user key is emitted.
+        watch(8,field,value,dict,'KEYS',len(keys))
+        actual=set(value)
+        if actual!=keys and type(value) is dict:
+            trace['missing_fields']=sorted(keys-actual)
+            trace['extra_count']=min(10000,len(actual-keys))
+        return actual==keys
+    def take(n,field,obj,key,kind,reason='VALUE',count=None):
+        if not isinstance(obj,dict):
+            watch(n,field,obj,dict)
+            return obj[key]  # preserve the original exception
+        watch(n,field,obj.get(key,absent),kind,reason,count)
+        return obj[key]
+    def excludes(n,field,obj,key):
+        ok=key not in obj
+        if not ok:watch(n,field,obj[key],None,'FORBIDDEN')
+        return ok
+    def dynamic_flag(n,dep):
+        watch(n,'isDynamic',dep.get('isDynamic',absent),bool)
+        return dep.get('isDynamic',False)
+    def header(field,expected):
+        top[field]='FAIL'
+        value=watch(1,field,d.get(field,absent),type(expected),count=len(expected))
+        if field=='packages':
+            trace['baseline_line']=387
+            key,target=next(iter(expected.items()))
+            trace['frozen_jsr_equal']=value==expected
+            if type(value) is dict:
+                trace['frozen_jsr_key_present']=key in value
+                if key in value:trace['frozen_jsr_target_equal']=value[key]==target
+                if len(value)==1 and value!=expected:
+                    trace['reason']='KEY' if key not in value else 'TARGET'
+            ok=(type(value) is dict and len(value)==1 and value==expected and
+                value==_admin_jsr_prefill(proposal,contract,ctx,trace))
+        elif field=='imports':ok=d.get('imports',[])==[]
+        else:ok=d[field]==expected
+        if ok:top[field]='PASS' if value is not absent else 'DEFAULT'
+        elif field=='redirects' and type(value) is dict:
+            # Only these three known roles can appear, never a graph key or target.
+            for tag,key in zip(('static_core','dynamic_core','supabase'),expected):
+                if value.get(key,absent)!=expected[key]:
+                    trace['edge_role']=tag
+                    if key not in value:trace['reason']='MISSING'
+                    elif type(value[key]) is not str:trace['reason']='TYPE'
+                    break
+        return ok
     root=(q/_ADMIN_ENTRY).resolve().as_uri()
     supa='@supabase/supabase-js@2.118.0'
     other='npm:'+supa
     redirects={lit:_ADMIN_NV for lit in _ADMIN_REQUESTS}
     redirects[other]='npm:/'+supa
-    require(d['roots']==[root] and d['redirects']==redirects and d.get('imports',[])==[] and
-            not d.get('packages'),'admin exact redirects')
+    require(header('roots',[root]) and header('redirects',redirects) and
+            header('imports',[]) and header('packages',{'@supabase/functions-js@*':'@supabase/functions-js@2.120.1'}),
+            'admin exact redirects')
     # Account for all sources and inbound claims, including non-core imports.
+    watch(2,'source_uri',root,str,'EXCEPTION')
     local={lit:(q/path).resolve().as_uri() for lit,path in helpers.items()}
     wanted={uri:{} for uri in local.values()}
     wanted[local['../_shared/v4-cached-rate.ts']]={other:other}
     wanted[root]={**local,**{lit:lit for lit in redirects}}
     remaining=set(wanted)|{redirects[other]}
     evidence={}
-    for mod in d['modules'][:9]:
-        spec=mod['specifier']
-        require(spec in remaining and 'error' not in mod and 'typesDependency' not in mod,'admin source identity')
+    seen_modules={}
+    def role(lit):
+        if lit=='npm:@ton/core':return 'static_core'
+        if lit=='npm:@ton/core@0.63.1':return 'dynamic_core'
+        if lit==other:return 'supabase'
+        return 'shared' if isinstance(lit,str) and lit in local else 'other'
+    def position_ok(side,pos):
+        label='span.start' if side=='start' else 'span.end'
+        return (exact_fields(label,pos,{'line','character'}) and
+                type(take(8,label+'.line',pos,'line',int)) is int and pos['line']==line-1 and
+                type(take(8,label+'.character',pos,'character',int)) is int)
+    for i,mod in enumerate(take(2,'modules',d,'modules',list)[:9],1):
+        trace.update(module_position_1based=i,dependency_position_1based=None,module_role='other',
+                     edge_role=None,expected_source_line=None,previous_position_1based=None)
+        spec=take(2,'module.specifier',mod,'specifier',str)
+        if isinstance(spec,str):
+            trace['module_role']=('root' if spec==root else 'supabase' if spec==redirects[other]
+                                  else 'shared' if spec in wanted else 'other')
+            trace['previous_position_1based']=seen_modules.get(spec)
+            trace['reason']='DUPLICATE' if spec in seen_modules else 'UNEXPECTED'
+        require(spec in remaining and
+                excludes(2,'module.error',mod,'error') and
+                excludes(2,'module.typesDependency',mod,'typesDependency'),
+                'admin source identity')
         remaining.remove(spec)
+        seen_modules[spec]=i
         if spec==redirects[other]:
-            require(mod=={'kind':'npm','specifier':spec,'npmPackage':supa},'admin second package')
+            leaf={'kind':'npm','specifier':spec,'npmPackage':supa}
+            ok=mod==leaf
+            if not ok:
+                watch(3,'leaf.fields',mod,dict,'KEYS',3)
+                for key in leaf:
+                    if mod.get(key,absent)!=leaf[key]:
+                        watch(3,'leaf.'+key,mod.get(key,absent),str)
+                        break
+            require(ok,'admin second package')
             continue
-        require(mod['kind']=='esm' and 'npmPackage' not in mod and isinstance(mod.get('dependencies',[]),list),
+        require(take(4,'module.kind',mod,'kind',str)=='esm' and
+                excludes(4,'module.npmPackage',mod,'npmPackage') and
+                isinstance(watch(4,'dependencies',mod.get('dependencies',[]),list),list),
                 'admin local module')
         pending=wanted[spec].copy()
-        for dep in mod.get('dependencies',[]):
-            lit=dep['specifier']
-            require(lit in pending and set(dep)<={'specifier','code','isDynamic','npmPackage'} and
-                    set(dep['code'])<={'specifier','span'} and dep['code']['specifier']==pending.pop(lit),
+        seen_edges={}
+        for j,dep in enumerate(mod.get('dependencies',[]),1):
+            trace.update(dependency_position_1based=j,edge_role='other',expected_source_line=None,
+                         previous_position_1based=None)
+            lit=take(5,'edge.specifier',dep,'specifier',str)
+            if isinstance(lit,str):
+                trace.update(edge_role=role(lit),expected_source_line=_ADMIN_REQUESTS.get(lit,(None,))[0],
+                             previous_position_1based=seen_edges.get(lit),
+                             reason='DUPLICATE' if lit in seen_edges else 'UNEXPECTED')
+            require(lit in pending and
+                    set(watch(5,'edge.fields',dep,dict,'KEYS'))<={'specifier','code','isDynamic','npmPackage'} and
+                    set(take(5,'code',dep,'code',dict,'KEYS'))<={'specifier','span'} and
+                    take(5,'code.specifier',dep['code'],'specifier',str)==pending.pop(lit),
                     'admin exact source code edges')
+            seen_edges[lit]=j
             if lit not in _ADMIN_REQUESTS:
-                require(dep.get('isDynamic',False) is False and
-                        (dep.get('npmPackage')==supa if lit==other else 'npmPackage' not in dep),
+                require(dynamic_flag(6,dep) is False and
+                        (watch(6,'npmPackage',dep.get('npmPackage',absent),str)==supa if lit==other
+                         else excludes(6,'edge.npmPackage',dep,'npmPackage')),
                         'admin unrelated edge')
                 continue
             line,dynamic=_ADMIN_REQUESTS[lit]
-            require(spec==root and dep.get('isDynamic',False) is dynamic and dep['npmPackage']==_ADMIN_CORE,
-                    'admin request identity')
-            span=dep['code']['span']
-            require(set(span)=={'start','end'} and all(set(pos)=={'line','character'} and
-                    type(pos['line']) is int and pos['line']==line-1 and type(pos['character']) is int
-                    for pos in span.values()),'admin request line')
+            require(watch(7,'source',spec,str)==root and
+                    dynamic_flag(7,dep) is dynamic and
+                    take(7,'npmPackage',dep,'npmPackage',str)==_ADMIN_CORE,'admin request identity')
+            span=take(8,'span',dep['code'],'span',dict)
+            require(exact_fields('span',span,{'start','end'}) and all(position_ok(side,pos)
+                    for side,pos in span.items()),'admin request line')
             start,end=span['start']['character'],span['end']['character']
-            require(0<=start<end<=len(lines[line-1]) and lines[line-1][start:end] in (lit,'"'+lit+'"'),
+            require(0<=watch(9,'span.start.character',start,int,'BOUNDS')<
+                    watch(9,'span.end.character',end,int,'BOUNDS')<=len(lines[line-1]) and
+                    watch(9,'span.slice',lines[line-1][start:end],str,'SLICE') in (lit,'"'+lit+'"'),
                     'admin request span')
             evidence[lit]={'line':line,'dynamic':dynamic,'raw_edge':dep,'resolved':redirects[lit]}
-        require(not pending,'admin missing source edge')
-    require(not remaining and evidence.keys()==_ADMIN_REQUESTS.keys(),'admin complete request pair')
+        trace.update(dependency_position_1based=None,edge_role=None,expected_source_line=None,
+                     previous_position_1based=None)
+        if pending:
+            missing=next(iter(pending))
+            trace.update(edge_role=role(missing),expected_source_line=_ADMIN_REQUESTS.get(missing,(None,))[0])
+        require(not watch(10,'pending',pending,dict,'MISSING'),'admin missing source edge')
+    trace.update(module_position_1based=None,module_role=None,edge_role=None,expected_source_line=None)
+    require(not watch(11,'remaining',remaining,set,'MISSING') and
+            watch(11,'evidence',evidence,dict,'KEYS',2).keys()==_ADMIN_REQUESTS.keys(),
+            'admin complete request pair')
     return evidence
 
 def _admin_five_packages(d,q,proposal,contract,ctx,edges,paths):
@@ -484,13 +655,22 @@ def _admin_pair(d,q,proposal,contract,ctx,edges,paths,ordinal,graph_sha256):
         phase='source_runtime'
         lines,helpers=_admin_sources(q,proposal.parent,contract)
         phase='requests'
-        requests=_admin_request_edges(d,q,lines,helpers)
+        trace={}
+        requests=_admin_request_edges(d,q,lines,helpers,trace,proposal=proposal,contract=contract,ctx=ctx)
         phase='packages'
         proofs=_admin_five_packages(d,q,proposal,contract,ctx,edges,paths)
-    except (ValueError,TypeError,KeyError,IndexError,AttributeError,OSError,subprocess.SubprocessError):
+    except (ValueError,TypeError,KeyError,IndexError,AttributeError,OSError,subprocess.SubprocessError) as error:
         if phase=='identity':raise  # Preserve the registrar's redacted reason and positions.
-        print(json.dumps({'stage':'admin_core_pair','result':'HOLD','phase':phase,
-                          'entry':_ADMIN_ENTRY,'graph_sha256':graph_sha256}),file=sys.stderr,flush=True)
+        report={'stage':'admin_core_pair','result':'HOLD','phase':phase,
+                'entry':_ADMIN_ENTRY,'graph_sha256':graph_sha256}
+        if phase=='requests':
+            if not isinstance(graph_sha256,str) or not re.fullmatch('[0-9a-f]{64}',graph_sha256):
+                report['graph_sha256']=None
+            try:
+                report['diagnostic']=_request_failure(trace,error)
+            except Exception:
+                report['diagnostic']={'reason':'UNCLASSIFIED'}
+        print(json.dumps(report),file=sys.stderr,flush=True)
         # On malformed occurrences retain the original six-way diagnostic too.
         if phase=='shape' and isinstance(d.get('modules'),list):
             rejected={}; positions={}
